@@ -82,6 +82,7 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 - `GET /api/first-timers` — Get paginated submissions (`?page=1&limit=10&search=john`)
 - `GET /api/first-timers/:id` — Get single first-timer details with notes
 - `PATCH /api/first-timers/:id` — Update status / assigned team member
+- `DELETE /api/first-timers/:id` — Delete a first-timer submission (admin only)
 - `GET /api/first-timers/export` — Download submissions as CSV
 - `GET /api/metrics` — Aggregated metrics for dashboard cards
 - `GET /api/auth/me` — Current logged-in user profile

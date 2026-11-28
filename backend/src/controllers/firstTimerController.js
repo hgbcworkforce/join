@@ -264,31 +264,27 @@ export const deleteFirstTimer = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    const { data: existing, error: findError } = await supabase
+    const { data: deleted, error } = await supabase
       .from("first_timers")
-      .select("id, full_name")
+      .delete()
       .eq("id", id)
-      .single();
+      .select("id, full_name")
+      .maybeSingle();
 
-    if (findError || !existing) {
+    if (error) {
+      throw error;
+    }
+
+    if (!deleted) {
       return res.status(404).json({
         success: false,
         message: "Submission not found or already deleted.",
       });
     }
 
-    const { error: deleteError } = await supabase
-      .from("first_timers")
-      .delete()
-      .eq("id", id);
-
-    if (deleteError) {
-      throw deleteError;
-    }
-
     return res.status(200).json({
       success: true,
-      message: `Submission for "${existing.full_name}" was deleted successfully.`,
+      message: `Submission for "${deleted.full_name}" was deleted successfully.`,
     });
   } catch (error) {
     next(error);
