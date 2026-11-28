@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import API from '../../api/axios';
+import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import MetricsCards from '../../components/dashboard/MetricsCards';
 import { FaChevronRight } from 'react-icons/fa6';
 
@@ -55,13 +56,14 @@ const Overview = () => {
 
         {/* Responsive Table Wrapper */}
         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200">
-          <table className="w-full min-w-[580px] text-left border-collapse">
+          <table className="w-full min-w-[760px] text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/60 border-b border-slate-100">
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Name</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest text-center">Gender</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Contact Info</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Status</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Membership Interest</th>
               </tr>
             </thead>
 
@@ -74,6 +76,7 @@ const Overview = () => {
                     <td className="px-4 sm:px-6 py-4"><div className="h-6 w-12 bg-slate-100 rounded-md mx-auto" /></td>
                     <td className="px-4 sm:px-6 py-4"><div className="h-10 w-48 bg-slate-100 rounded-lg" /></td>
                     <td className="px-4 sm:px-6 py-4"><div className="h-8 w-20 bg-slate-100 rounded-full" /></td>
+                    <td className="px-4 sm:px-6 py-4"><div className="h-8 w-36 bg-slate-100 rounded-lg" /></td>
                   </tr>
                 ))
               ) : data.length > 0 ? (
@@ -103,11 +106,14 @@ const Overview = () => {
                         {item.status}
                       </span>
                     </td>
+                    <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-sm text-slate-700">
+                      {getMembershipInterestLabel(item.membershipInterest)}
+                    </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan="4" className="px-6 py-12 text-center text-slate-400 text-sm">
+                  <td colSpan="5" className="px-6 py-12 text-center text-slate-400 text-sm">
                     No submissions found.
                   </td>
                 </tr>

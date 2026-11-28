@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import API from '../../api/axios';
+import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import { useAuth } from '../../context/AuthContext';
 import SubmissionModal from '../../components/dashboard/SubmissionModal';
 import { 
@@ -361,13 +362,14 @@ const Submissions = () => {
       {/* Table Container */}
       <div className="bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200">
-          <table className="w-full min-w-[780px] text-left border-collapse">
+          <table className="w-full min-w-[920px] text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/70 border-b border-slate-100">
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Guest Name</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Gender / DOB</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Contact Info</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Category / Occupation</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Membership Interest</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest text-center">Follow-up Status</th>
                 {isAdmin && (
                   <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest text-right">Admin Actions</th>
@@ -379,7 +381,7 @@ const Submissions = () => {
               {loading ? (
                 [...Array(6)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    <td colSpan={isAdmin ? 6 : 5} className="px-4 sm:px-6 py-4">
+                    <td colSpan={isAdmin ? 7 : 6} className="px-4 sm:px-6 py-4">
                       <div className="h-9 bg-slate-100 rounded-xl w-full" />
                     </td>
                   </tr>
@@ -447,6 +449,11 @@ const Submissions = () => {
                         </div>
                       </td>
 
+                      {/* Membership Interest */}
+                      <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-sm text-slate-700">
+                        {getMembershipInterestLabel(submission?.membershipInterest)}
+                      </td>
+
                       {/* Follow-up Status */}
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">
                         <span className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full border transition-all ${
@@ -512,7 +519,7 @@ const Submissions = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan={isAdmin ? 6 : 5} className="text-center py-16 text-slate-400 font-medium text-sm">
+                  <td colSpan={isAdmin ? 7 : 6} className="text-center py-16 text-slate-400 font-medium text-sm">
                     No submissions matching your filter criteria.
                   </td>
                 </tr>

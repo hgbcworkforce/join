@@ -11,7 +11,8 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 3. In the left navigation, go to the **SQL Editor**.
 4. Open or copy the contents of `schema.sql` from this directory.
 5. Click **Run** to execute the script.
-6. In **Project Settings** > **API**:
+6. For an existing database, run `migrations/20261128_add_membership_interest.sql` in the Supabase SQL Editor to add the optional membership-interest field without changing existing submissions.
+7. In **Project Settings** > **API**:
    - Copy your **Project URL** (`SUPABASE_URL`)
    - Copy your **service_role** secret or **anon** public key (`SUPABASE_SERVICE_ROLE_KEY`)
 

@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS first_timers (
     
     -- Experience, Discovery & Feedback
     how_did_you_hear TEXT,
+    membership_interest TEXT CONSTRAINT first_timers_membership_interest_check
+        CHECK (membership_interest IS NULL OR membership_interest IN ('interested', 'more_info', 'not_now')),
     experience_today TEXT,
     best_contact_time TEXT,
     preferred_contact_method TEXT,

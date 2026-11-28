@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "./../api/axios";
 import { z } from "zod";
+import { membershipInterestOptions } from "../data/membershipInterest";
 import SucessVideoModal from "../components/SucessVideoModal";
 import herobg from "../assets/hero.jpeg";
 import Navbar from "../components/Navbar";
@@ -32,6 +33,7 @@ const Hero = () => {
     professionalOccupation: "",
     otherStatus: "",
     howDidYouHear: "",
+    membershipInterest: "",
     experienceToday: "",
     bestContactTime: "",
     preferredContactMethod: "",
@@ -55,6 +57,7 @@ const Hero = () => {
       howDidYouHear: z
         .string()
         .min(1, "Please let us know how you heard about us"),
+      membershipInterest: z.enum(["interested", "more_info", "not_now", ""]),
       studentLevel: z.string().optional(),
       studentFaculty: z.string().optional(),
       studentDepartment: z.string().optional(),
@@ -167,6 +170,7 @@ const Hero = () => {
         professionalOccupation: "",
         otherStatus: "",
         howDidYouHear: "",
+        membershipInterest: "",
         experienceToday: "",
         bestContactTime: "",
         preferredContactMethod: "",
@@ -603,6 +607,30 @@ const Hero = () => {
                     />
                   </div>
                 </div>
+
+                <fieldset>
+                  <legend className={labelStyle}>
+                    Would you like to explore becoming a member of HGBC? (Optional)
+                  </legend>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {membershipInterestOptions.map(({ value, label }) => (
+                      <label
+                        key={value}
+                        className="flex items-center gap-3 p-3.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-700 cursor-pointer hover:border-orange-400 transition-colors"
+                      >
+                        <input
+                          type="radio"
+                          name="membershipInterest"
+                          value={value}
+                          checked={formData.membershipInterest === value}
+                          onChange={handleChange}
+                          className="accent-orange-600"
+                        />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
               </div>
 
               {/* Action Buttons */}

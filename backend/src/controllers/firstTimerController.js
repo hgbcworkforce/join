@@ -1,6 +1,8 @@
 import { Parser } from "json2csv";
 import { supabase } from "../config/supabase.js";
 
+const membershipInterestValues = ["interested", "more_info", "not_now"];
+
 // Helper function to map database snake_case row to frontend camelCase
 const mapToCamelCase = (row) => {
   if (!row) return null;
@@ -21,6 +23,7 @@ const mapToCamelCase = (row) => {
     professionalOccupation: row.professional_occupation,
     otherStatus: row.other_status,
     howDidYouHear: row.how_did_you_hear,
+    membershipInterest: row.membership_interest,
     experienceToday: row.experience_today,
     bestContactTime: row.best_contact_time,
     preferredContactMethod: row.preferred_contact_method,
@@ -50,6 +53,7 @@ const mapToSnakeCase = (data) => {
     professional_occupation: data.professionalOccupation || null,
     other_status: data.otherStatus || null,
     how_did_you_hear: data.howDidYouHear || null,
+    membership_interest: data.membershipInterest || null,
     experience_today: data.experienceToday || null,
     best_contact_time: data.bestContactTime || null,
     preferred_contact_method: data.preferredContactMethod || null,
@@ -69,6 +73,18 @@ export const createFirstTimer = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: "Full Name, Email, and Phone Number are required fields.",
+      });
+    }
+
+    if (
+      payload.membershipInterest !== undefined &&
+      payload.membershipInterest !== null &&
+      payload.membershipInterest !== "" &&
+      !membershipInterestValues.includes(payload.membershipInterest)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Membership interest must be a supported option.",
       });
     }
 
@@ -310,6 +326,7 @@ export const exportCSV = async (req, res, next) => {
       { label: "Occupation", value: "professional_occupation" },
       { label: "Other Status", value: "other_status" },
       { label: "How Did You Hear", value: "how_did_you_hear" },
+      { label: "Membership Interest", value: "membership_interest" },
       { label: "Experience Today", value: "experience_today" },
       { label: "Best Contact Time", value: "best_contact_time" },
       { label: "Preferred Contact Method", value: "preferred_contact_method" },

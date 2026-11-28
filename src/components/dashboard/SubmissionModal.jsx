@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import { 
   FaUser, 
   FaGraduationCap, 
@@ -165,6 +166,10 @@ const SubmissionModal = ({ data, onClose, isAdmin, onToggleFollowed, onDelete })
                                 <p className="text-sm text-slate-800 font-medium mb-3">{data.howDidYouHear || '---'}</p>
                                 <p className="text-[10px] font-bold text-orange-600 uppercase mb-1.5">Today's Experience</p>
                                 <p className="text-sm italic text-slate-600 leading-relaxed">"{data.experienceToday || 'N/A'}"</p>
+                                <p className="text-[10px] font-bold text-orange-600 uppercase mt-3 mb-1.5">Membership Interest</p>
+                                <p className="text-sm text-slate-800 font-medium">
+                                    {getMembershipInterestLabel(data.membershipInterest)}
+                                </p>
                             </div>
                         </section>
 
