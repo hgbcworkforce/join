@@ -44,6 +44,10 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
    ```bash
    npm run dev
    ```
+6. Run the backend authorization tests:
+   ```bash
+   npm test
+   ```
 
 ---
 
@@ -75,7 +79,6 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 ### Public Endpoints
 - `POST /api/first-timers` — Submit First Timer guest intake form
 - `POST /api/auth/signin` — Sign into staff/admin dashboard
-- `POST /api/auth/signup` — Register a team member account
 - `GET /api/health` — Healthcheck endpoint
 
 ### Protected Endpoints (Requires `Authorization: Bearer <token>`)

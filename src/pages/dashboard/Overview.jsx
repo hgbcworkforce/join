@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react';
 import API from '../../api/axios';
 import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import MetricsCards from '../../components/dashboard/MetricsCards';
+import { useAuth } from '../../context/AuthContext';
 import { FaChevronRight } from 'react-icons/fa6';
 
 const Overview = () => {
+  const { user } = useAuth();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -43,8 +45,7 @@ const Overview = () => {
         </div>
       </div>
 
-      {/* Metrics Section */}
-      <MetricsCards />
+      {user?.role?.toLowerCase() !== 'team_member' && <MetricsCards />}
 
       {/* Recent Submissions Table Section */}
       <div className="bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 overflow-hidden">

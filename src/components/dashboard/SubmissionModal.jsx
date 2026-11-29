@@ -17,7 +17,7 @@ import {
   FaShieldHalved
 } from 'react-icons/fa6';
 
-const SubmissionModal = ({ data, onClose, isAdmin, onToggleFollowed, onDelete }) => {
+const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFollowed, onDelete }) => {
     const [copiedField, setCopiedField] = useState("");
     const [updatingStatus, setUpdatingStatus] = useState(false);
 
@@ -191,8 +191,7 @@ const SubmissionModal = ({ data, onClose, isAdmin, onToggleFollowed, onDelete })
                 {/* Footer Actions (Responsive Buttons) */}
                 <div className="p-4 sm:p-6 bg-slate-50/80 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                     
-                    {/* Admin Action Buttons (Mark as Followed / Delete) */}
-                    {isAdmin ? (
+                    {canUpdateFollowUp ? (
                         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
                             <button
                                 onClick={handleStatusClick}
@@ -207,16 +206,18 @@ const SubmissionModal = ({ data, onClose, isAdmin, onToggleFollowed, onDelete })
                                 <span>{isFollowed ? 'Mark as Pending' : 'Mark as Followed'}</span>
                             </button>
 
-                            <button
-                                onClick={() => {
-                                    onClose();
-                                    if (onDelete) onDelete(data);
-                                }}
-                                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 border border-red-200 transition-all cursor-pointer min-h-[40px]"
-                            >
-                                <FaTrashCan className="text-sm" />
-                                <span>Delete</span>
-                            </button>
+                            {isAdmin && (
+                                <button
+                                    onClick={() => {
+                                        onClose();
+                                        if (onDelete) onDelete(data);
+                                    }}
+                                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 border border-red-200 transition-all cursor-pointer min-h-[40px]"
+                                >
+                                    <FaTrashCan className="text-sm" />
+                                    <span>Delete</span>
+                                </button>
+                            )}
                         </div>
                     ) : (
                         <div className="text-xs text-slate-400 italic text-center sm:text-left">

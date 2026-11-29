@@ -9,7 +9,6 @@ import Profile from './pages/dashboard/Profile'
 import Hero from './pages/Hero'
 
 // Auth Pages
-import Signup from './pages/auth/Signup'
 import Signin from './pages/auth/Signin'
 import NotFound from './pages/NotFound'
 
@@ -21,8 +20,8 @@ import ScrollToTop from './components/ScrollToTop'
 
 import { useAuth } from './context/AuthContext';
 
-const ProtectedRoute = ({ children }) => {
-  const { loading } = useAuth();
+const ProtectedRoute = ({ children, allowedRoles }) => {
+  const { loading, user } = useAuth();
   const token = localStorage.getItem("token");
 
   if (!token) {
@@ -40,6 +39,10 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
+  if (allowedRoles && !allowedRoles.includes(user?.role?.toLowerCase())) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
   return children;
 };
 
@@ -52,7 +55,7 @@ function App() {
         <Route path="/" element={<Hero />} />
 
         {/* Auth Routes */}
-        <Route path="/signup" element={<Signup />} />
+        <Route path="/signup" element={<Navigate to="/signin" replace />} />
         <Route path="/signin" element={<Signin />} />
 
         {/* Dashboard Routes*/}
@@ -64,7 +67,11 @@ function App() {
 
           <Route index element={<Overview />} />
           <Route path="submissions" element={<Submissions />} />
-          <Route path="team-members" element={<TeamMembers />} />
+          <Route path="team-members" element={
+            <ProtectedRoute allowedRoles={['admin', 'pastor']}>
+              <TeamMembers />
+            </ProtectedRoute>
+          } />
           <Route path="profile" element={<Profile />} />
         </Route>
 

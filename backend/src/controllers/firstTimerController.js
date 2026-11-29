@@ -1,7 +1,12 @@
 import { Parser } from "json2csv";
+import { z } from "zod";
 import { supabase } from "../config/supabase.js";
 
 const membershipInterestValues = ["interested", "more_info", "not_now"];
+const updateFirstTimerSchema = z.object({
+  followUpStatus: z.enum(["pending", "contacted", "integrated", "closed", "followed"]).optional(),
+  assignedTo: z.string().uuid().nullable().optional(),
+}).strict();
 
 // Helper function to map database snake_case row to frontend camelCase
 const mapToCamelCase = (row) => {
@@ -58,7 +63,7 @@ const mapToSnakeCase = (data) => {
     best_contact_time: data.bestContactTime || null,
     preferred_contact_method: data.preferredContactMethod || null,
     prayer_requests: data.prayerRequests || null,
-    follow_up_status: data.followUpStatus || "pending",
+    follow_up_status: "pending",
   };
 };
 
@@ -128,6 +133,10 @@ export const getFirstTimers = async (req, res, next) => {
       .from("first_timers")
       .select("*", { count: "exact" });
 
+    if (req.user.role === "team_member") {
+      query = query.eq("assigned_to", req.user.id);
+    }
+
     // Apply Search Filter across name, email, phone
     if (search) {
       query = query.or(
@@ -183,7 +192,7 @@ export const getFirstTimerById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("first_timers")
       .select(`
         *,
@@ -195,10 +204,19 @@ export const getFirstTimerById = async (req, res, next) => {
           user:users (id, full_name, email)
         )
       `)
-      .eq("id", id)
-      .single();
+      .eq("id", id);
 
-    if (error || !data) {
+    if (req.user.role === "team_member") {
+      query = query.eq("assigned_to", req.user.id);
+    }
+
+    const { data, error } = await query.maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data) {
       return res.status(404).json({
         success: false,
         message: "First timer record not found.",
@@ -220,31 +238,84 @@ export const getFirstTimerById = async (req, res, next) => {
 export const updateFirstTimer = async (req, res, next) => {
   try {
     const { id } = req.params;
-    let { followUpStatus, assignedTo } = req.body;
+    const validated = updateFirstTimerSchema.safeParse(req.body);
+
+    if (!validated.success) {
+      return res.status(400).json({
+        success: false,
+        message: validated.error.errors[0].message,
+      });
+    }
+
+    const { followUpStatus, assignedTo } = validated.data;
+    if (followUpStatus === undefined && assignedTo === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one supported submission field must be provided.",
+      });
+    }
+
+    if (req.user.role === "team_member" && assignedTo !== undefined) {
+      return res.status(403).json({
+        success: false,
+        message: "Team members cannot change submission assignments.",
+      });
+    }
+
+    if (req.user.role === "team_member" && followUpStatus === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: "A follow-up status is required.",
+      });
+    }
+
+    if (assignedTo) {
+      const { data: assignee, error: assigneeError } = await supabase
+        .from("users")
+        .select("id, role, is_active")
+        .eq("id", assignedTo)
+        .maybeSingle();
+
+      if (assigneeError) {
+        throw assigneeError;
+      }
+
+      if (!assignee || assignee.role !== "team_member" || assignee.is_active !== true) {
+        return res.status(400).json({
+          success: false,
+          message: "Submissions can only be assigned to active team members.",
+        });
+      }
+    }
 
     const updates = {};
     if (followUpStatus) {
-      const normalized = followUpStatus.toLowerCase();
-      // Map 'followed' to 'contacted' if applicable for database enum
-      if (normalized === "followed") {
-        updates.follow_up_status = "contacted";
-      } else {
-        updates.follow_up_status = normalized;
-      }
+      updates.follow_up_status = followUpStatus === "followed" ? "contacted" : followUpStatus;
     }
     if (assignedTo !== undefined) updates.assigned_to = assignedTo;
 
     updates.updated_at = new Date().toISOString();
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("first_timers")
       .update(updates)
-      .eq("id", id)
-      .select()
-      .single();
+      .eq("id", id);
+
+    if (req.user.role === "team_member") {
+      query = query.eq("assigned_to", req.user.id);
+    }
+
+    const { data, error } = await query.select().maybeSingle();
 
     if (error) {
       throw error;
+    }
+
+    if (!data) {
+      return res.status(404).json({
+        success: false,
+        message: "First timer record not found.",
+      });
     }
 
     return res.status(200).json({

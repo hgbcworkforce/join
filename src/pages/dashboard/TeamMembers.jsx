@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import API from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -37,6 +37,7 @@ const TeamMembers = () => {
   const [selectedNewRole, setSelectedNewRole] = useState('');
   const [roleSubmitting, setRoleSubmitting] = useState(false);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [statusSubmittingId, setStatusSubmittingId] = useState(null);
 
   // Add Member Form State
   const [newMemberData, setNewMemberData] = useState({
@@ -58,12 +59,12 @@ const TeamMembers = () => {
     }, 4000);
   };
 
-  // Check if current user is an Admin / Super Admin / Pastor
+  // Only administrators can change roles, status, or accounts.
   const currentUserRole = currentUser?.role?.toLowerCase();
-  const isAdmin = currentUserRole === 'admin' || currentUserRole === 'super_admin' || currentUserRole === 'pastor';
+  const isAdmin = currentUserRole === 'admin';
 
   // Fetch Team Members
-  const fetchMembers = async () => {
+  const fetchMembers = useCallback(async () => {
     setLoading(true);
     try {
       const res = await API.get('/users');
@@ -110,11 +111,11 @@ const TeamMembers = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentUser]);
 
   useEffect(() => {
     fetchMembers();
-  }, [currentUser]);
+  }, [fetchMembers]);
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -210,6 +211,21 @@ const TeamMembers = () => {
     }
   };
 
+  const handleStatusToggle = async (member) => {
+    if (member.id === currentUser?.id) return;
+
+    setStatusSubmittingId(member.id);
+    try {
+      await API.patch(`/users/${member.id}/status`, { isActive: !member.isActive });
+      showAlert('success', `${member.fullName}'s account was ${member.isActive ? 'deactivated' : 'activated'}.`);
+      await fetchMembers();
+    } catch (error) {
+      showAlert('error', error.response?.data?.message || 'Failed to update account status.');
+    } finally {
+      setStatusSubmittingId(null);
+    }
+  };
+
   // Handle Add Member Submission
   const handleAddMemberSubmit = async (e) => {
     e.preventDefault();
@@ -289,15 +305,15 @@ const TeamMembers = () => {
         </div>
       </div>
 
-      {/* Permission Notice Banner for Regular Members */}
+      {/* Permission Notice Banner for Non-Administrators */}
       {!isAdmin && (
         <div className="p-3.5 sm:p-4 bg-amber-50/80 border border-amber-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-amber-800 text-xs sm:text-sm">
           <div className="flex items-start sm:items-center gap-2.5 font-medium">
             <FaCircleExclamation className="text-amber-600 text-base shrink-0 mt-0.5 sm:mt-0" />
-            <span>You have <strong>Read-Only</strong> access to the Team Directory. Contact a church administrator to request role adjustments.</span>
+            <span>You have <strong>Read-Only</strong> access to the Team Directory. Contact a church administrator to request account changes.</span>
           </div>
           <span className="shrink-0 px-2.5 py-0.5 sm:py-1 bg-amber-100 text-amber-800 rounded-lg text-[11px] sm:text-xs font-bold uppercase tracking-wider self-start sm:self-auto">
-            Team Member
+            {currentUserRole === 'pastor' ? 'Pastor' : 'Team Member'}
           </span>
         </div>
       )}
@@ -392,7 +408,7 @@ const TeamMembers = () => {
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-slate-800">Team Directory</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Showing {filteredMembers.length} active registered accounts</p>
+            <p className="text-xs text-slate-400 mt-0.5">Showing {filteredMembers.length} registered accounts</p>
           </div>
         </div>
 
@@ -525,6 +541,22 @@ const TeamMembers = () => {
                               <span className="hidden sm:inline">Role</span>
                             </button>
 
+                            <button
+                              onClick={() => handleStatusToggle(member)}
+                              disabled={isCurrent || statusSubmittingId === member.id}
+                              className={`p-2 rounded-xl transition-all border text-xs font-semibold flex items-center gap-1.5 shadow-sm ${
+                                isCurrent || statusSubmittingId === member.id
+                                  ? 'border-slate-100 text-slate-300 cursor-not-allowed'
+                                  : member.isActive
+                                    ? 'border-slate-200 text-slate-500 hover:text-amber-700 hover:bg-amber-50 hover:border-amber-200 cursor-pointer'
+                                    : 'border-slate-200 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 hover:border-emerald-200 cursor-pointer'
+                              }`}
+                              title={isCurrent ? 'You cannot deactivate your own account' : `${member.isActive ? 'Deactivate' : 'Activate'} account`}
+                            >
+                              <FaLock className="text-xs" />
+                              <span className="hidden sm:inline">{member.isActive ? 'Disable' : 'Enable'}</span>
+                            </button>
+
                             {/* Delete User Button */}
                             <button
                               onClick={() => setDeleteModalUser(member)}
@@ -599,19 +631,19 @@ const TeamMembers = () => {
                       id: 'team_member',
                       name: 'Team Member',
                       badge: 'Standard Access',
-                      desc: 'Can view submissions, guest logs, and team directory.',
+                      desc: 'Can view and update only submissions assigned to them.',
                     },
                     {
                       id: 'pastor',
                       name: 'Pastor / Leader',
                       badge: 'Ministerial Access',
-                      desc: 'Oversight access to first timers, reports, and follow-up notes.',
+                      desc: 'Can view and update all submissions, but cannot export, delete, or manage accounts.',
                     },
                     {
                       id: 'admin',
                       name: 'Administrator',
                       badge: 'Full Access',
-                      desc: 'Can manage user roles, delete accounts, add members, and export all records.',
+                      desc: 'Can manage accounts and submissions, and export all records.',
                     },
                   ].map((roleOpt) => (
                     <label

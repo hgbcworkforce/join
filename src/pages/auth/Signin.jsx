@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { FaUser } from 'react-icons/fa';
 import { useState } from 'react';
 import API from '../../api/axios';
@@ -103,11 +103,8 @@ const Signin = () => {
           </button>
         </div>
 
-        <div className='flex items-center justify-center space-x-1 text-xs text-slate-500'>
-          <span>Don't have an account?</span>
-          <Link to="/signup" className='font-bold text-orange-600 hover:text-orange-700'>
-            Create Account
-          </Link>
+        <div className='text-center text-xs text-slate-500'>
+          Need an account? Contact a church administrator for access.
         </div>
       </form>
     </div>
