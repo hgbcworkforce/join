@@ -1,7 +1,9 @@
 import dotenv from "dotenv";
 import app from "./src/app.js";
+import { assertJwtConfiguration } from "./src/config/jwt.js";
 
 dotenv.config();
+assertJwtConfiguration();
 
 const PORT = process.env.PORT || 5000;
 

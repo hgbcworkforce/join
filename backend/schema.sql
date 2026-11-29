@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role user_role_type DEFAULT 'team_member',
     is_active BOOLEAN DEFAULT TRUE,
+    session_version INTEGER NOT NULL DEFAULT 0 CHECK (session_version >= 0),
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -111,6 +112,18 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION public.bump_user_session_version()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.role IS DISTINCT FROM OLD.role
+      OR NEW.is_active IS DISTINCT FROM OLD.is_active
+      OR NEW.password_hash IS DISTINCT FROM OLD.password_hash THEN
+    NEW.session_version := OLD.session_version + 1;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
 -- Apply triggers
 DROP TRIGGER IF EXISTS set_timestamp_first_timers ON first_timers;
 CREATE TRIGGER set_timestamp_first_timers
@@ -123,6 +136,12 @@ CREATE TRIGGER set_timestamp_users
 BEFORE UPDATE ON users
 FOR EACH ROW
 EXECUTE PROCEDURE trigger_set_timestamp();
+
+DROP TRIGGER IF EXISTS users_bump_session_version ON users;
+CREATE TRIGGER users_bump_session_version
+BEFORE UPDATE OF role, is_active, password_hash ON users
+FOR EACH ROW
+EXECUTE FUNCTION public.bump_user_session_version();
 
 -- 8. ROW LEVEL SECURITY (RLS) POLICIES (OPTIONAL)
 -- If using Supabase service role key in backend, backend bypasses RLS safely.
