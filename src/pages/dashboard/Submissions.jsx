@@ -31,6 +31,8 @@ const Submissions = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
+  const [assigningId, setAssigningId] = useState(null);
+  const [assignableMembers, setAssignableMembers] = useState([]);
 
   // Filter States
   const [searchTerm, setSearchTerm] = useState("");
@@ -53,9 +55,10 @@ const Submissions = () => {
     }, 4000);
   };
 
-  // Determine if current logged-in user is an administrator
   const userRole = user?.role?.toLowerCase();
-  const isAdmin = userRole === 'admin' || userRole === 'super_admin' || userRole === 'pastor';
+  const isAdmin = userRole === 'admin';
+  const canViewAllSubmissions = isAdmin || userRole === 'pastor';
+  const canUpdateFollowUp = ['admin', 'pastor', 'team_member'].includes(userRole);
 
   const nPages = Math.ceil(totalRecords / recordsPerPage);
 
@@ -115,6 +118,27 @@ const Submissions = () => {
     return () => clearTimeout(delayDebounceFn);
   }, [fetchData]);
 
+  useEffect(() => {
+    if (!canViewAllSubmissions) return;
+
+    let active = true;
+    API.get('/users')
+      .then((res) => {
+        if (active) {
+          setAssignableMembers((res.data?.data || []).filter((member) => member.role === 'team_member'));
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          showAlert('error', error.response?.data?.message || 'Failed to load team members for assignment.');
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [canViewAllSubmissions]);
+
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     await fetchData();
@@ -129,7 +153,7 @@ const Submissions = () => {
   // Toggle Follow-up Status (Admin only)
   const handleToggleFollowed = async (submission, e) => {
     if (e) e.stopPropagation();
-    if (!isAdmin) return;
+    if (!canUpdateFollowUp) return;
 
     const currentStatus = submission.followUpStatus?.toLowerCase();
     const isCurrentlyFollowed = currentStatus === 'contacted' || currentStatus === 'followed' || currentStatus === 'integrated';
@@ -166,6 +190,26 @@ const Submissions = () => {
       showAlert('error', error.response?.data?.message || "Failed to update follow-up status.");
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleAssignmentChange = async (submission, assignedTo) => {
+    setAssigningId(submission.id);
+    try {
+      await API.patch(`/first-timers/${submission.id}`, {
+        assignedTo: assignedTo || null,
+      });
+      setData((prev) => prev.map((item) => (
+        item.id === submission.id ? { ...item, assignedTo: assignedTo || null } : item
+      )));
+      if (selectedSubmission?.id === submission.id) {
+        setSelectedSubmission((prev) => ({ ...prev, assignedTo: assignedTo || null }));
+      }
+      showAlert('success', 'Submission assignment updated.');
+    } catch (error) {
+      showAlert('error', error.response?.data?.message || 'Failed to update submission assignment.');
+    } finally {
+      setAssigningId(null);
     }
   };
 
@@ -238,7 +282,11 @@ const Submissions = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
           <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">Submissions</h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage and review all incoming first timer and guest registrations.</p>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            {canViewAllSubmissions
+              ? 'Review and manage incoming first timer and guest registrations.'
+              : 'Review and follow up on submissions assigned to you.'}
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
@@ -251,15 +299,16 @@ const Submissions = () => {
             <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
           </button>
 
-          {/* Export CSV Button (Admin Only or All) */}
-          <button 
-            onClick={handleExportCSV}
-            disabled={isExporting}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-orange-600/20 disabled:opacity-50 cursor-pointer min-h-[42px]"
-          >
-            <FaFileExport className="text-xs" /> 
-            <span>{isExporting ? "Exporting..." : "Export CSV"}</span>
-          </button>
+          {isAdmin && (
+            <button
+              onClick={handleExportCSV}
+              disabled={isExporting}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-orange-600/20 disabled:opacity-50 cursor-pointer min-h-[42px]"
+            >
+              <FaFileExport className="text-xs" />
+              <span>{isExporting ? "Exporting..." : "Export CSV"}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -362,7 +411,7 @@ const Submissions = () => {
       {/* Table Container */}
       <div className="bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200">
-          <table className="w-full min-w-[920px] text-left border-collapse">
+          <table className="w-full min-w-[980px] text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/70 border-b border-slate-100">
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Guest Name</th>
@@ -370,9 +419,14 @@ const Submissions = () => {
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Contact Info</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Category / Occupation</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Membership Interest</th>
+                {canViewAllSubmissions && (
+                  <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Assigned To</th>
+                )}
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest text-center">Follow-up Status</th>
-                {isAdmin && (
-                  <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest text-right">Admin Actions</th>
+                {canUpdateFollowUp && (
+                  <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest text-right">
+                    {isAdmin ? 'Admin Actions' : 'Follow-up Action'}
+                  </th>
                 )}
               </tr>
             </thead>
@@ -381,7 +435,7 @@ const Submissions = () => {
               {loading ? (
                 [...Array(6)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    <td colSpan={isAdmin ? 7 : 6} className="px-4 sm:px-6 py-4">
+                    <td colSpan={6 + Number(canViewAllSubmissions) + Number(canUpdateFollowUp)} className="px-4 sm:px-6 py-4">
                       <div className="h-9 bg-slate-100 rounded-xl w-full" />
                     </td>
                   </tr>
@@ -454,6 +508,25 @@ const Submissions = () => {
                         {getMembershipInterestLabel(submission?.membershipInterest)}
                       </td>
 
+                      {canViewAllSubmissions && (
+                        <td className="px-4 sm:px-6 py-3.5 sm:py-4" onClick={(e) => e.stopPropagation()}>
+                          <select
+                            value={submission.assignedTo || ''}
+                            onChange={(e) => handleAssignmentChange(submission, e.target.value)}
+                            disabled={assigningId === submission.id}
+                            aria-label={`Assign ${submission.fullName}`}
+                            className="max-w-48 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700 disabled:opacity-50"
+                          >
+                            <option value="">Unassigned</option>
+                            {assignableMembers.map((member) => (
+                              <option key={member.id} value={member.id} disabled={!member.isActive}>
+                                {member.fullName}{member.isActive ? '' : ' (inactive)'}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
+
                       {/* Follow-up Status */}
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">
                         <span className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full border transition-all ${
@@ -476,7 +549,7 @@ const Submissions = () => {
                       </td>
 
                       {/* Admin Actions */}
-                      {isAdmin && (
+                      {canUpdateFollowUp && (
                         <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-right" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-2">
                             
@@ -499,17 +572,18 @@ const Submissions = () => {
                               <span>{isFollowed ? 'Followed' : 'Mark Followed'}</span>
                             </button>
 
-                            {/* Delete Button */}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDeleteModalSubmission(submission);
-                              }}
-                              className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl border border-slate-200 hover:border-red-200 transition-all cursor-pointer shadow-sm min-h-[36px] min-w-[36px] flex items-center justify-center"
-                              title="Delete Submission"
-                            >
-                              <FaTrashCan className="text-xs" />
-                            </button>
+                            {isAdmin && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeleteModalSubmission(submission);
+                                }}
+                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl border border-slate-200 hover:border-red-200 transition-all cursor-pointer shadow-sm min-h-[36px] min-w-[36px] flex items-center justify-center"
+                                title="Delete Submission"
+                              >
+                                <FaTrashCan className="text-xs" />
+                              </button>
+                            )}
 
                           </div>
                         </td>
@@ -519,7 +593,7 @@ const Submissions = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan={isAdmin ? 7 : 6} className="text-center py-16 text-slate-400 font-medium text-sm">
+                  <td colSpan={6 + Number(canViewAllSubmissions) + Number(canUpdateFollowUp)} className="text-center py-16 text-slate-400 font-medium text-sm">
                     No submissions matching your filter criteria.
                   </td>
                 </tr>
@@ -570,6 +644,7 @@ const Submissions = () => {
           data={selectedSubmission} 
           onClose={() => setSelectedSubmission(null)}
           isAdmin={isAdmin}
+          canUpdateFollowUp={canUpdateFollowUp}
           onToggleFollowed={handleToggleFollowed}
           onDelete={(sub) => setDeleteModalSubmission(sub)}
         />

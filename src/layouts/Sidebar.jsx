@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 const Sidebar = ({ isExpanded, setIsExpanded, isMobileOpen, setIsMobileOpen }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
 
   const toggleSidebar = () => {
     setIsExpanded(!isExpanded);
@@ -40,7 +40,9 @@ const Sidebar = ({ isExpanded, setIsExpanded, isMobileOpen, setIsMobileOpen }) =
   const navItems = [
     { path: '/dashboard', label: 'Overview', icon: <FaChartBar /> },
     { path: '/dashboard/submissions', label: 'Submissions', icon: <FaUserGroup /> },
-    { path: '/dashboard/team-members', label: 'Team Members', icon: <FaUserGear /> },
+    ...(['admin', 'pastor'].includes(user?.role?.toLowerCase())
+      ? [{ path: '/dashboard/team-members', label: 'Team Members', icon: <FaUserGear /> }]
+      : []),
   ];
 
   return (
