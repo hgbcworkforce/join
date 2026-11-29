@@ -81,22 +81,11 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 - `POST /api/auth/signin` — Sign into staff/admin dashboard
 - `GET /api/health` — Healthcheck endpoint
 
-### Account and role policy
-- Public account signup is disabled. An administrator provisions team accounts through `POST /api/users`.
-- Before deploying this policy, confirm at least one trusted administrator account is active and review existing team-member accounts; deactivate any accounts that have not been approved.
-- Inactive accounts cannot sign in or use existing tokens. An administrator can activate or deactivate accounts through `PATCH /api/users/:id/status` with `{ "isActive": true|false }`.
-- Team members can list, search, view, and update follow-up status only for submissions assigned to their account.
-- Pastors can list, search, view, and update all submissions, view metrics, and read the team directory.
-- Administrators can manage all submissions, export CSV, and provision, update, deactivate, or delete accounts.
-- Public first-timer intake remains available through `POST /api/first-timers`; new submissions are always unassigned and pending follow-up.
-
-All protected endpoints require `Authorization: Bearer <token>`:
-- `GET /api/first-timers` — List/search submissions (`?page=1&limit=10&search=john`); team members see assigned records only
-- `GET /api/first-timers/:id` — View a submission; team members must be assigned to it
-- `PATCH /api/first-timers/:id` — Update follow-up status; pastors/admins can also assign it to an active team member
-- `DELETE /api/first-timers/:id` — Delete a submission (administrator only)
-- `GET /api/first-timers/export` — Download CSV (administrator only)
-- `GET /api/metrics` — Dashboard metrics (pastor or administrator)
-- `GET /api/users` — Team directory (pastor or administrator)
-- `POST /api/users`, `PATCH /api/users/:id/role`, `PATCH /api/users/:id/status`, `DELETE /api/users/:id` — Account management (administrator only)
+### Protected Endpoints (Requires `Authorization: Bearer <token>`)
+- `GET /api/first-timers` — Get paginated submissions (`?page=1&limit=10&search=john`)
+- `GET /api/first-timers/:id` — Get single first-timer details with notes
+- `PATCH /api/first-timers/:id` — Update status / assigned team member
+- `DELETE /api/first-timers/:id` — Delete a first-timer submission (admin only)
+- `GET /api/first-timers/export` — Download submissions as CSV
+- `GET /api/metrics` — Aggregated metrics for dashboard cards
 - `GET /api/auth/me` — Current logged-in user profile
