@@ -48,7 +48,12 @@ test("backend startup fails when JWT_SECRET is too short", () => {
   const backendDirectory = fileURLToPath(new URL("..", import.meta.url));
   const result = spawnSync(process.execPath, ["server.js"], {
     cwd: backendDirectory,
-    env: { ...process.env, JWT_SECRET: "short" },
+    env: {
+      ...process.env,
+      JWT_SECRET: "short",
+      SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: `header.${Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url")}.signature`,
+    },
     encoding: "utf8",
     timeout: 10_000,
   });

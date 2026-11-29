@@ -3,11 +3,22 @@ import { after, before, test } from "node:test";
 import bcrypt from "bcryptjs";
 import express from "express";
 import jwt from "jsonwebtoken";
-import app from "../src/app.js";
-import { supabase } from "../src/config/supabase.js";
 import { signAccessToken } from "../src/config/jwt.js";
 
 const secret = "t2-test-signing-secret-0123456789abcdef";
+const originalEnv = {
+  JWT_SECRET: process.env.JWT_SECRET,
+  SUPABASE_URL: process.env.SUPABASE_URL,
+  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+};
+const serviceRoleKey = `header.${Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url")}.signature`;
+process.env.JWT_SECRET = secret;
+process.env.SUPABASE_URL = "https://example.supabase.co";
+process.env.SUPABASE_SERVICE_ROLE_KEY = serviceRoleKey;
+const [{ default: app }, { supabase }] = await Promise.all([
+  import("../src/app.js"),
+  import("../src/config/supabase.js"),
+]);
 const teamMemberId = "11111111-1111-4111-8111-111111111111";
 const disabledMemberId = "22222222-2222-4222-8222-222222222222";
 const pastorId = "33333333-3333-4333-8333-333333333333";
@@ -139,11 +150,8 @@ const makeQuery = (table) => {
 let server;
 let baseUrl;
 let originalFrom;
-let originalSecret;
 
 before(async () => {
-  originalSecret = process.env.JWT_SECRET;
-  process.env.JWT_SECRET = secret;
   originalFrom = supabase.from;
   supabase.from = (table) => makeQuery(table);
 
@@ -161,10 +169,12 @@ after(async () => {
     server.close((error) => error ? reject(error) : resolve());
   });
   supabase.from = originalFrom;
-  if (originalSecret === undefined) {
-    delete process.env.JWT_SECRET;
-  } else {
-    process.env.JWT_SECRET = originalSecret;
+  for (const [name, value] of Object.entries(originalEnv)) {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
   }
 });
 
