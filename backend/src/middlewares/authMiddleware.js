@@ -1,9 +1,10 @@
 import jwt from "jsonwebtoken";
+import { supabase } from "../config/supabase.js";
 
-export const authenticateToken = (req, res, next) => {
+export const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers["authorization"] || req.headers["Authorization"];
   const xAccessToken = req.headers["x-access-token"];
-  
+
   let token = null;
 
   if (authHeader && authHeader.startsWith("Bearer ")) {
@@ -19,20 +20,48 @@ export const authenticateToken = (req, res, next) => {
     });
   }
 
+  const secret = process.env.JWT_SECRET || "default-hgbc-firsttimer-jwt-secret-key-32chars";
+  let decoded;
   try {
-    const secret = process.env.JWT_SECRET || "default-hgbc-firsttimer-jwt-secret-key-32chars";
-    const decoded = jwt.verify(token, secret);
-    req.user = decoded;
-    next();
-  } catch (error) {
+    decoded = jwt.verify(token, secret);
+  } catch {
     return res.status(401).json({
       success: false,
       message: "Invalid or expired authentication token.",
     });
   }
+
+  try {
+    const { data: user, error } = await supabase
+      .from("users")
+      .select("id, full_name, email, role, is_active")
+      .eq("id", decoded.id)
+      .maybeSingle();
+
+    if (error) {
+      return next(error);
+    }
+
+    if (!user || user.is_active !== true) {
+      return res.status(401).json({
+        success: false,
+        message: "Account is inactive or no longer exists.",
+      });
+    }
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      name: user.full_name,
+      role: user.role,
+    };
+    return next();
+  } catch (error) {
+    return next(error);
+  }
 };
 
-export const requireAdmin = (req, res, next) => {
+export const requireRoles = (...allowedRoles) => (req, res, next) => {
   if (!req.user) {
     return res.status(401).json({
       success: false,
@@ -41,14 +70,15 @@ export const requireAdmin = (req, res, next) => {
   }
 
   const role = req.user.role?.toLowerCase();
-  const isAdmin = role === "admin" || role === "super_admin" || role === "pastor";
 
-  if (!isAdmin) {
+  if (!allowedRoles.includes(role)) {
     return res.status(403).json({
       success: false,
-      message: "Forbidden: You do not have permission to perform this administrative action.",
+      message: "Forbidden: You do not have permission to perform this action.",
     });
   }
 
-  next();
+  return next();
 };
+
+export const requireAdmin = requireRoles("admin");

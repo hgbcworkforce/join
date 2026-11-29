@@ -30,6 +30,10 @@ const createUserSchema = z.object({
   role: z.enum(["admin", "super_admin", "team_member", "pastor"]).default("team_member"),
 });
 
+const userStatusSchema = z.object({
+  isActive: z.boolean(),
+}).strict();
+
 // GET /api/users - List all team members (Accessible to all authenticated users)
 export const getAllUsers = async (req, res, next) => {
   try {
@@ -121,6 +125,57 @@ export const updateUserRole = async (req, res, next) => {
   }
 };
 
+// PATCH /api/users/:id/status - Activate or deactivate a user account (Admin only)
+export const updateUserStatus = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const validated = userStatusSchema.safeParse(req.body);
+
+    if (!validated.success) {
+      return res.status(400).json({
+        success: false,
+        message: validated.error.errors[0].message,
+      });
+    }
+
+    if (req.user?.id === id && !validated.data.isActive) {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot deactivate your own account.",
+      });
+    }
+
+    const { data: updatedUser, error } = await supabase
+      .from("users")
+      .update({
+        is_active: validated.data.isActive,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .select("id, full_name, email, role, is_active, created_at, updated_at")
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `User account ${validated.data.isActive ? "activated" : "deactivated"} successfully.`,
+      data: mapUser(updatedUser),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // DELETE /api/users/:id - Delete a user account (Admin only)
 export const deleteUser = async (req, res, next) => {
   try {
@@ -181,11 +236,15 @@ export const createUser = async (req, res, next) => {
     const { fullName, email, password, role } = validated.data;
 
     // Check if user already exists
-    const { data: existingUser } = await supabase
+    const { data: existingUser, error: existingUserError } = await supabase
       .from("users")
       .select("id")
       .eq("email", email.toLowerCase().trim())
-      .single();
+      .maybeSingle();
+
+    if (existingUserError) {
+      throw existingUserError;
+    }
 
     if (existingUser) {
       return res.status(409).json({
@@ -205,6 +264,7 @@ export const createUser = async (req, res, next) => {
           email: email.toLowerCase().trim(),
           password_hash,
           role: role || "team_member",
+          is_active: true,
         },
       ])
       .select("id, full_name, email, role, is_active, created_at, updated_at")
