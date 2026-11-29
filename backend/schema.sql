@@ -143,30 +143,28 @@ BEFORE UPDATE OF role, is_active, password_hash ON users
 FOR EACH ROW
 EXECUTE FUNCTION public.bump_user_session_version();
 
--- 8. ROW LEVEL SECURITY (RLS) POLICIES (OPTIONAL)
--- If using Supabase service role key in backend, backend bypasses RLS safely.
--- If enabling RLS for public intake:
+-- 8. ROW LEVEL SECURITY
 ALTER TABLE first_timers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE follow_up_notes ENABLE ROW LEVEL SECURITY;
 
--- Allow anonymous intake inserts:
-CREATE POLICY "Allow public insert to first_timers" 
-ON first_timers FOR INSERT 
-WITH CHECK (true);
+DO $$
+DECLARE
+    existing_policy RECORD;
+BEGIN
+    FOR existing_policy IN
+        SELECT tablename, policyname
+        FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename IN ('first_timers', 'users', 'follow_up_notes')
+    LOOP
+        EXECUTE format(
+            'DROP POLICY %I ON public.%I',
+            existing_policy.policyname,
+            existing_policy.tablename
+        );
+    END LOOP;
+END $$;
 
--- Allow service role full access:
-CREATE POLICY "Service role full access on first_timers" 
-ON first_timers FOR ALL 
-USING (true) 
-WITH CHECK (true);
-
-CREATE POLICY "Service role full access on users" 
-ON users FOR ALL 
-USING (true) 
-WITH CHECK (true);
-
-CREATE POLICY "Service role full access on follow_up_notes" 
-ON follow_up_notes FOR ALL 
-USING (true) 
-WITH CHECK (true);
+REVOKE ALL ON TABLE first_timers, users, follow_up_notes FROM anon, authenticated;
+GRANT ALL ON TABLE first_timers, users, follow_up_notes TO service_role;
