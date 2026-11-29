@@ -1,5 +1,5 @@
-import jwt from "jsonwebtoken";
 import { supabase } from "../config/supabase.js";
+import { verifyAccessToken } from "../config/jwt.js";
 
 export const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers["authorization"] || req.headers["Authorization"];
@@ -20,10 +20,9 @@ export const authenticateToken = async (req, res, next) => {
     });
   }
 
-  const secret = process.env.JWT_SECRET || "default-hgbc-firsttimer-jwt-secret-key-32chars";
   let decoded;
   try {
-    decoded = jwt.verify(token, secret);
+    decoded = verifyAccessToken(token);
   } catch {
     return res.status(401).json({
       success: false,
@@ -34,18 +33,22 @@ export const authenticateToken = async (req, res, next) => {
   try {
     const { data: user, error } = await supabase
       .from("users")
-      .select("id, full_name, email, role, is_active")
-      .eq("id", decoded.id)
+      .select("id, full_name, email, role, is_active, session_version")
+      .eq("id", decoded.sub)
       .maybeSingle();
 
     if (error) {
       return next(error);
     }
 
-    if (!user || user.is_active !== true) {
+    if (
+      !user ||
+      user.is_active !== true ||
+      user.session_version !== decoded.sessionVersion
+    ) {
       return res.status(401).json({
         success: false,
-        message: "Account is inactive or no longer exists.",
+        message: "Authentication session is no longer valid.",
       });
     }
 

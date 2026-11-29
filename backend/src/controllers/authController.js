@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { supabase } from "../config/supabase.js";
+import { signAccessToken } from "../config/jwt.js";
 
 const signinSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -54,18 +54,7 @@ export const signin = async (req, res, next) => {
       });
     }
 
-    // Generate JWT token
-    const secret = process.env.JWT_SECRET || "default-hgbc-firsttimer-jwt-secret-key-32chars";
-    const token = jwt.sign(
-      {
-        id: user.id,
-        email: user.email,
-        name: user.full_name,
-        role: user.role,
-      },
-      secret,
-      { expiresIn: "7d" }
-    );
+    const token = signAccessToken(user);
 
     const userProfile = {
       id: user.id,

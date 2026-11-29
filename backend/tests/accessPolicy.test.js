@@ -5,8 +5,9 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import app from "../src/app.js";
 import { supabase } from "../src/config/supabase.js";
+import { signAccessToken } from "../src/config/jwt.js";
 
-const secret = "t1-test-signing-secret";
+const secret = "t2-test-signing-secret-0123456789abcdef";
 const teamMemberId = "11111111-1111-4111-8111-111111111111";
 const disabledMemberId = "22222222-2222-4222-8222-222222222222";
 const pastorId = "33333333-3333-4333-8333-333333333333";
@@ -16,10 +17,10 @@ const unassignedSubmissionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 const store = {
   users: [
-    { id: teamMemberId, full_name: "Team Member", email: "team@example.org", role: "team_member", is_active: true, created_at: "2026-01-01T00:00:00.000Z" },
-    { id: disabledMemberId, full_name: "Disabled Member", email: "disabled@example.org", role: "team_member", is_active: false, created_at: "2026-01-01T00:00:00.000Z" },
-    { id: pastorId, full_name: "Pastor", email: "pastor@example.org", role: "pastor", is_active: true, created_at: "2026-01-01T00:00:00.000Z" },
-    { id: adminId, full_name: "Administrator", email: "admin@example.org", role: "admin", is_active: true, created_at: "2026-01-01T00:00:00.000Z" },
+    { id: teamMemberId, full_name: "Team Member", email: "team@example.org", role: "team_member", is_active: true, session_version: 0, created_at: "2026-01-01T00:00:00.000Z" },
+    { id: disabledMemberId, full_name: "Disabled Member", email: "disabled@example.org", role: "team_member", is_active: false, session_version: 0, created_at: "2026-01-01T00:00:00.000Z" },
+    { id: pastorId, full_name: "Pastor", email: "pastor@example.org", role: "pastor", is_active: true, session_version: 0, created_at: "2026-01-01T00:00:00.000Z" },
+    { id: adminId, full_name: "Administrator", email: "admin@example.org", role: "admin", is_active: true, session_version: 0, created_at: "2026-01-01T00:00:00.000Z" },
   ],
   first_timers: [
     { id: assignedSubmissionId, full_name: "Assigned Guest", email: "assigned@example.org", phone_number: "123", gender: "male", status: "student", assigned_to: teamMemberId, follow_up_status: "pending", created_at: "2026-01-03T00:00:00.000Z" },
@@ -98,6 +99,7 @@ const makeQuery = (table) => {
           id: value.id || `test-insert-${store[table].length + index}`,
           created_at: value.created_at || new Date().toISOString(),
           is_active: value.is_active ?? true,
+          session_version: value.session_version ?? 0,
           assigned_to: value.assigned_to ?? null,
           ...value,
         }));
@@ -107,7 +109,12 @@ const makeQuery = (table) => {
 
       const selected = rows.filter((row) => matches(row, filters));
       if (action === "update") {
-        selected.forEach((row) => Object.assign(row, values));
+        selected.forEach((row) => {
+          const invalidatesSessions = ["role", "is_active", "password_hash"]
+            .some((field) => Object.hasOwn(values, field) && row[field] !== values[field]);
+          Object.assign(row, values);
+          if (invalidatesSessions) row.session_version += 1;
+        });
         return { data: single ? selected[0] || null : selected, error: null, count: selected.length };
       }
       if (action === "delete") {
@@ -161,12 +168,15 @@ after(async () => {
   }
 });
 
-const tokenFor = (id, role = "team_member") => jwt.sign({ id, role }, secret, { expiresIn: "5m" });
+const tokenFor = (id) => {
+  const user = store.users.find((record) => record.id === id);
+  return signAccessToken(user);
+};
 
-const request = (path, { id, role, method = "GET", body } = {}) => fetch(`${baseUrl}${path}`, {
+const request = (path, { id, token, method = "GET", body } = {}) => fetch(`${baseUrl}${path}`, {
   method,
   headers: {
-    ...(id ? { Authorization: `Bearer ${tokenFor(id, role)}` } : {}),
+    ...(token || id ? { Authorization: `Bearer ${token || tokenFor(id)}` } : {}),
     ...(body ? { "Content-Type": "application/json" } : {}),
   },
   ...(body ? { body: JSON.stringify(body) } : {}),
@@ -319,6 +329,7 @@ test("pastors have oversight access while administrators retain account and expo
 
     assert.equal(createResponse.status, 201);
     assert.equal(created.data.isActive, true);
+    const originalToken = tokenFor(created.data.id);
 
     const deactivateResponse = await request(`/users/${created.data.id}/status`, {
       id: adminId,
@@ -327,8 +338,28 @@ test("pastors have oversight access while administrators retain account and expo
     });
     assert.equal(deactivateResponse.status, 200);
 
-    const accessResponse = await request("/first-timers", { id: created.data.id });
+    const accessResponse = await request("/first-timers", { token: originalToken });
     assert.equal(accessResponse.status, 401);
+
+    const reactivateResponse = await request(`/users/${created.data.id}/status`, {
+      id: adminId,
+      method: "PATCH",
+      body: { isActive: true },
+    });
+    assert.equal(reactivateResponse.status, 200);
+
+    const oldSessionResponse = await request("/first-timers", { token: originalToken });
+    assert.equal(oldSessionResponse.status, 401);
+
+    const activeToken = tokenFor(created.data.id);
+    const deleteResponse = await request(`/users/${created.data.id}`, {
+      id: adminId,
+      method: "DELETE",
+    });
+    assert.equal(deleteResponse.status, 200);
+
+    const deletedAccountResponse = await request("/first-timers", { token: activeToken });
+    assert.equal(deletedAccountResponse.status, 401);
   });
 });
 
@@ -342,4 +373,73 @@ test("inactive accounts cannot sign in", async () => {
   });
 
   assert.equal(response.status, 401);
+});
+
+test("expired and malformed access tokens are rejected", async () => {
+  const expiredToken = jwt.sign(
+    { sub: teamMemberId, sessionVersion: store.users.find((user) => user.id === teamMemberId).session_version },
+    secret,
+    { algorithm: "HS256", expiresIn: -1 }
+  );
+
+  const expiredResponse = await request("/auth/me", { token: expiredToken });
+  assert.equal(expiredResponse.status, 401);
+
+  const malformedResponse = await request("/auth/me", { token: "not-a-jwt" });
+  assert.equal(malformedResponse.status, 401);
+});
+
+test("password changes and role changes invalidate prior sessions", async (t) => {
+  const user = store.users.find((record) => record.id === teamMemberId);
+  user.password_hash = await bcrypt.hash("current-password", 4);
+
+  await t.test("password change invalidates all existing sessions", async () => {
+    const oldToken = tokenFor(teamMemberId);
+    const response = await request("/auth/change-password", {
+      token: oldToken,
+      method: "PUT",
+      body: { currentPassword: "current-password", newPassword: "next-password" },
+    });
+    assert.equal(response.status, 200);
+
+    const oldSessionResponse = await request("/auth/me", { token: oldToken });
+    assert.equal(oldSessionResponse.status, 401);
+
+    const signinResponse = await request("/auth/signin", {
+      method: "POST",
+      body: { email: user.email, password: "next-password" },
+    });
+    const signinPayload = await signinResponse.json();
+    assert.equal(signinResponse.status, 200);
+
+    const newSessionResponse = await request("/auth/me", {
+      token: signinPayload.data.accessToken,
+    });
+    assert.equal(newSessionResponse.status, 200);
+  });
+
+  await t.test("role change invalidates the old token and new sessions use the new role", async () => {
+    const oldToken = tokenFor(teamMemberId);
+    const response = await request(`/users/${teamMemberId}/role`, {
+      id: adminId,
+      method: "PATCH",
+      body: { role: "pastor" },
+    });
+    assert.equal(response.status, 200);
+
+    const oldSessionResponse = await request("/auth/me", { token: oldToken });
+    assert.equal(oldSessionResponse.status, 401);
+
+    const signinResponse = await request("/auth/signin", {
+      method: "POST",
+      body: { email: user.email, password: "next-password" },
+    });
+    const signinPayload = await signinResponse.json();
+    assert.equal(signinResponse.status, 200);
+
+    const metricsResponse = await request("/metrics", {
+      token: signinPayload.data.accessToken,
+    });
+    assert.equal(metricsResponse.status, 200);
+  });
 });
