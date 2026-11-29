@@ -2,7 +2,7 @@ name: Deploy to cPanel
 on:
   push:
     branches:
-      - main
+      - T1-account-creation-and-access-policy 
 jobs:
   deploy:
     name: 🚀 Deploy via FTP to cPanel
