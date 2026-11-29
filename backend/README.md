@@ -12,9 +12,11 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 4. Open or copy the contents of `schema.sql` from this directory.
 5. Click **Run** to execute the script.
 6. For an existing database, run `migrations/20261128_add_membership_interest.sql` in the Supabase SQL Editor to add the optional membership-interest field without changing existing submissions.
-7. In **Project Settings** > **API**:
+7. Before deploying the session-revocation update, run `migrations/20261129_add_session_version.sql` in the Supabase SQL Editor.
+8. In **Project Settings** > **API**:
    - Copy your **Project URL** (`SUPABASE_URL`)
-   - Copy your **service_role** secret or **anon** public key (`SUPABASE_SERVICE_ROLE_KEY`)
+   - Copy your **service_role** secret (`SUPABASE_SERVICE_ROLE_KEY`)
+   - Keep the service-role secret private; it bypasses database row-level security.
 
 ---
 
@@ -37,7 +39,7 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
    PORT=5000
    SUPABASE_URL=https://your-project.supabase.co
    SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-   JWT_SECRET=your-secret-key-32chars
+   JWT_SECRET=<output of openssl rand -base64 48>
    CORS_ORIGIN=http://localhost:5173,https://join.hgbcinfluencers.org
    ```
 5. Start the server in watch mode:
@@ -66,11 +68,23 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 5. Under **Environment Variables**, add:
    - `SUPABASE_URL`: (Your Supabase Project URL)
    - `SUPABASE_SERVICE_ROLE_KEY`: (Your Supabase Service Role Key)
-   - `JWT_SECRET`: (A strong random string)
+   - `JWT_SECRET`: a unique value generated with `openssl rand -base64 48` (at least 32 bytes)
    - `CORS_ORIGIN`: `https://join.hgbcinfluencers.org,http://localhost:5173`
    - `NODE_ENV`: `production`
 6. Click **Create Web Service**.
 7. Once deployed, copy your Render URL (e.g., `https://hgbc-firsttimer-api.onrender.com/api`) and set it as `VITE_API_BASE_URL` in your frontend!
+
+### JWT secret rotation and sessions
+
+The backend refuses to start if `JWT_SECRET` is missing or shorter than 32 bytes. Generate a different secret for each environment and store it only in that environment's secret configuration; never commit it.
+
+For the T2 deployment:
+1. Apply `migrations/20261129_add_session_version.sql`.
+2. Set a newly generated `JWT_SECRET` in the production environment.
+3. Deploy the updated backend and confirm it starts successfully.
+4. Require users to sign in again. Rotating the secret invalidates all existing access tokens.
+
+The `session_version` database trigger also invalidates a user's existing tokens after a password change, role change, or active-status change. Deleted or inactive accounts are rejected on every protected request. Do not roll back to a backend version that does not verify session versions.
 
 ---
 
@@ -80,6 +94,8 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 - `POST /api/first-timers` — Submit First Timer guest intake form
 - `POST /api/auth/signin` — Sign into staff/admin dashboard
 - `GET /api/health` — Healthcheck endpoint
+
+Public account signup is disabled. Administrators provision staff accounts through the protected user-management API.
 
 ### Protected Endpoints (Requires `Authorization: Bearer <token>`)
 - `GET /api/first-timers` — Get paginated submissions (`?page=1&limit=10&search=john`)
