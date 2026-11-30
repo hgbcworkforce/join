@@ -3,7 +3,75 @@ import { z } from "zod";
 import { USER_ROLE } from "../../../shared/userRoles.js";
 import { supabase } from "../config/supabase.js";
 
-const membershipInterestValues = ["interested", "more_info", "not_now"];
+const optionalText = z.string().trim().nullish();
+const dateOfBirthSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date of birth is required.")
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, "Date of birth must be a valid date.");
+
+const createFirstTimerSchema = z.object({
+  fullName: z.string().trim().min(1, "Full name is required."),
+  gender: z.enum(["male", "female"], {
+    required_error: "Gender is required.",
+  }),
+  dateOfBirth: dateOfBirthSchema,
+  phoneNumber: z.string().trim().min(7, "Phone number is too short."),
+  email: z.string().trim().email("Invalid email address."),
+  residenceAddress: z.string().trim().min(1, "Residence address is required."),
+  status: z.enum(["student", "professional", "other"], {
+    required_error: "Status is required.",
+  }),
+  studentLevel: optionalText,
+  studentFaculty: optionalText,
+  studentDepartment: optionalText,
+  studentInstitution: optionalText,
+  professionalOrganization: optionalText,
+  professionalOccupation: optionalText,
+  otherStatus: optionalText,
+  howDidYouHear: z.string().trim().min(1, "Please let us know how you heard about us."),
+  membershipInterest: z.enum(["interested", "more_info", "not_now", ""]).nullish(),
+  experienceToday: optionalText,
+  bestContactTime: optionalText,
+  preferredContactMethod: optionalText,
+  prayerRequests: optionalText,
+}).superRefine((data, ctx) => {
+  if (data.status === "student") {
+    for (const [field, label] of [
+      ["studentInstitution", "Institution"],
+      ["studentFaculty", "Faculty"],
+      ["studentDepartment", "Department"],
+      ["studentLevel", "Level"],
+    ]) {
+      if (!data[field]) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: `${label} is required.`,
+        });
+      }
+    }
+  }
+
+  if (data.status === "professional" && !data.professionalOccupation) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["professionalOccupation"],
+      message: "Occupation is required.",
+    });
+  }
+
+  if (data.status === "other" && !data.otherStatus) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["otherStatus"],
+      message: "Please specify your status.",
+    });
+  }
+});
+
 const updateFirstTimerSchema = z.object({
   followUpStatus: z.enum(["pending", "contacted", "integrated", "closed", "followed"]).optional(),
   assignedTo: z.string().uuid().nullable().optional(),
@@ -73,27 +141,15 @@ const mapToSnakeCase = (data) => {
  */
 export const createFirstTimer = async (req, res, next) => {
   try {
-    const payload = req.body;
-
-    if (!payload.fullName || !payload.email || !payload.phoneNumber) {
+    const validation = createFirstTimerSchema.safeParse(req.body);
+    if (!validation.success) {
       return res.status(400).json({
         success: false,
-        message: "Full Name, Email, and Phone Number are required fields.",
+        message: validation.error.issues[0].message,
       });
     }
 
-    if (
-      payload.membershipInterest !== undefined &&
-      payload.membershipInterest !== null &&
-      payload.membershipInterest !== "" &&
-      !membershipInterestValues.includes(payload.membershipInterest)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Membership interest must be a supported option.",
-      });
-    }
-
+    const payload = validation.data;
     const dbPayload = mapToSnakeCase(payload);
 
     const { data, error } = await supabase
