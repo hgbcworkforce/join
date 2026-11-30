@@ -18,10 +18,13 @@ describe('dashboard metrics cards', () => {
       data: {
         data: {
           totalSubmissions: 0,
+          retainedSubmissions: 0,
           dailySubmissions: 0,
           followedUp: 0,
+          followUpCompletion: 0,
           topDiscoverySource: 'None',
           topDiscoveryCount: 0,
+          topDiscoveryShare: 0,
           discoverySourcesBreakdown: {},
         },
       },
@@ -29,8 +32,8 @@ describe('dashboard metrics cards', () => {
 
     render(<MetricsCards />);
 
-    expect(await screen.findAllByText('0')).toHaveLength(4);
-    for (const heading of ['Total Submissions', 'Daily Submissions (Africa/Lagos)', 'Followed Up']) {
+    expect(await screen.findAllByText('0')).toHaveLength(3);
+    for (const heading of ['Total Submissions', 'Retained Submissions', 'Submissions Today (Africa/Lagos)']) {
       expect(within(screen.getByRole('heading', { name: heading }).parentElement).getByText('0')).toBeInTheDocument();
     }
     expect(mockGet).toHaveBeenCalledTimes(1);

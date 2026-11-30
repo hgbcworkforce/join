@@ -195,11 +195,15 @@ AS $function$
         SELECT
             COUNT(*) AS total_submissions,
             COUNT(*) FILTER (
+                WHERE first_timers.created_at > p_as_of - INTERVAL '13 months'
+            ) AS retained_submissions,
+            COUNT(*) FILTER (
                 WHERE first_timers.created_at >= day_bounds.start_at
                   AND first_timers.created_at < day_bounds.end_at
             ) AS daily_submissions,
             COUNT(*) FILTER (
-                WHERE first_timers.follow_up_status <> 'pending'
+                WHERE first_timers.created_at > p_as_of - INTERVAL '13 months'
+                  AND first_timers.follow_up_status <> 'pending'
             ) AS followed_up
         FROM public.first_timers
         CROSS JOIN day_bounds
@@ -209,6 +213,7 @@ AS $function$
             COALESCE(how_did_you_hear, 'Not Specified') AS source,
             COUNT(*) AS source_count
         FROM public.first_timers
+        WHERE first_timers.created_at > p_as_of - INTERVAL '13 months'
         GROUP BY 1
     ),
     source_totals AS (
@@ -226,10 +231,19 @@ AS $function$
     )
     SELECT jsonb_build_object(
         'totalSubmissions', totals.total_submissions,
+        'retainedSubmissions', totals.retained_submissions,
         'dailySubmissions', totals.daily_submissions,
         'followedUp', totals.followed_up,
+        'followUpCompletion', CASE
+            WHEN totals.retained_submissions = 0 THEN 0
+            ELSE ROUND((totals.followed_up::NUMERIC * 100 / totals.retained_submissions), 1)
+        END,
         'topDiscoverySource', source_totals.top_discovery_source,
         'topDiscoveryCount', source_totals.top_discovery_count,
+        'topDiscoveryShare', CASE
+            WHEN totals.retained_submissions = 0 THEN 0
+            ELSE ROUND((source_totals.top_discovery_count::NUMERIC * 100 / totals.retained_submissions), 1)
+        END,
         'discoverySourcesBreakdown', source_totals.discovery_sources_breakdown
     )
     FROM totals

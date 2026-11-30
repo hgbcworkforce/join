@@ -71,8 +71,11 @@ const getLagosDayBounds = (asOf) => {
 const aggregateMetrics = (rows, asOf) => {
   const { start, end } = getLagosDayBounds(asOf);
   const discoverySourcesBreakdown = {};
+  const cutoff = new Date(asOf);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - 13);
+  const retainedRows = rows.filter((row) => new Date(row.created_at).getTime() > cutoff.getTime());
 
-  for (const row of rows) {
+  for (const row of retainedRows) {
     const source = row.how_did_you_hear || "Not Specified";
     discoverySourcesBreakdown[source] = (discoverySourcesBreakdown[source] || 0) + 1;
   }
@@ -82,13 +85,16 @@ const aggregateMetrics = (rows, asOf) => {
 
   return {
     totalSubmissions: rows.length,
+    retainedSubmissions: retainedRows.length,
     dailySubmissions: rows.filter((row) => {
       const createdAt = new Date(row.created_at).getTime();
       return createdAt >= start && createdAt < end;
     }).length,
-    followedUp: rows.filter((row) => row.follow_up_status !== "pending").length,
+    followedUp: retainedRows.filter((row) => row.follow_up_status !== "pending").length,
+    followUpCompletion: retainedRows.length === 0 ? 0 : Number(((retainedRows.filter((row) => row.follow_up_status !== "pending").length / retainedRows.length) * 100).toFixed(1)),
     topDiscoverySource: topDiscovery?.[0] || "None",
     topDiscoveryCount: topDiscovery?.[1] || 0,
+    topDiscoveryShare: retainedRows.length === 0 ? 0 : Number((((topDiscovery?.[1] || 0) / retainedRows.length) * 100).toFixed(1)),
     discoverySourcesBreakdown,
   };
 };
@@ -653,10 +659,13 @@ test("pastors have oversight access while administrators retain account and expo
 
     assert.equal(response.status, 200);
     assert.equal(payload.data.totalSubmissions, 16);
+    assert.equal(payload.data.retainedSubmissions, 16);
     assert.equal(payload.data.dailySubmissions, 14);
     assert.equal(payload.data.followedUp, 8);
+    assert.equal(payload.data.followUpCompletion, 50);
     assert.equal(payload.data.topDiscoverySource, "Friend");
     assert.equal(payload.data.topDiscoveryCount, 10);
+    assert.equal(payload.data.topDiscoveryShare, 62.5);
     assert.equal(payload.data.discoverySourcesBreakdown["Not Specified"], 4);
   });
 
