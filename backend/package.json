@@ -4,6 +4,9 @@
   "description": "Node.js + Supabase Backend API for HGBC First Timer and Guest Management Portal",
   "main": "server.js",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
