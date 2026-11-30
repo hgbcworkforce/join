@@ -46,6 +46,48 @@ const matches = (row, filters) => filters.every(({ field, operator, value }) => 
   return true;
 });
 
+const getLagosDayBounds = (asOf) => {
+  const dateParts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Lagos",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(new Date(asOf))
+      .map(({ type, value }) => [type, value])
+  );
+  const start = Date.parse(`${dateParts.year}-${dateParts.month}-${dateParts.day}T00:00:00+01:00`);
+  return { start, end: start + 24 * 60 * 60 * 1000 };
+};
+
+const aggregateMetrics = (rows, asOf) => {
+  const { start, end } = getLagosDayBounds(asOf);
+  const discoverySourcesBreakdown = {};
+
+  for (const row of rows) {
+    const source = row.how_did_you_hear || "Not Specified";
+    discoverySourcesBreakdown[source] = (discoverySourcesBreakdown[source] || 0) + 1;
+  }
+
+  const topDiscovery = Object.entries(discoverySourcesBreakdown)
+    .sort(([sourceA, countA], [sourceB, countB]) => countB - countA || sourceA.localeCompare(sourceB))[0];
+
+  return {
+    totalSubmissions: rows.length,
+    dailySubmissions: rows.filter((row) => {
+      const createdAt = new Date(row.created_at).getTime();
+      return createdAt >= start && createdAt < end;
+    }).length,
+    followedUp: rows.filter((row) => row.follow_up_status !== "pending").length,
+    topDiscoverySource: topDiscovery?.[0] || "None",
+    topDiscoveryCount: topDiscovery?.[1] || 0,
+    discoverySourcesBreakdown,
+  };
+};
+
+let metricsRowsFactory = null;
+let metricsRpcError = null;
 const makeQuery = (table) => {
   let action = "select";
   let values;
@@ -151,10 +193,20 @@ const makeQuery = (table) => {
 let server;
 let baseUrl;
 let originalFrom;
+let originalRpc;
 
 before(async () => {
   originalFrom = supabase.from;
+  originalRpc = supabase.rpc;
   supabase.from = (table) => makeQuery(table);
+  supabase.rpc = (functionName, parameters) => {
+    assert.equal(functionName, "get_dashboard_metrics");
+    const rows = metricsRowsFactory ? metricsRowsFactory(parameters.p_as_of) : store.first_timers;
+    return Promise.resolve({
+      data: metricsRpcError ? null : aggregateMetrics(rows, parameters.p_as_of),
+      error: metricsRpcError,
+    });
+  };
 
   server = express();
   server.use(app);
@@ -170,6 +222,7 @@ after(async () => {
     server.close((error) => error ? reject(error) : resolve());
   });
   supabase.from = originalFrom;
+  supabase.rpc = originalRpc;
   for (const [name, value] of Object.entries(originalEnv)) {
     if (value === undefined) {
       delete process.env[name];
@@ -331,14 +384,50 @@ test("pastors have oversight access while administrators retain account and expo
   });
 
   await t.test("metrics return counts based on all submissions", async () => {
-    const response = await request("/metrics", { id: adminId });
-    const payload = await response.json();
+    metricsRowsFactory = (asOf) => {
+      const { start, end } = getLagosDayBounds(asOf);
+      return [
+        { created_at: new Date(start - 1).toISOString(), follow_up_status: "pending", how_did_you_hear: "Poster" },
+        { created_at: new Date(start).toISOString(), follow_up_status: "contacted", how_did_you_hear: "Friend" },
+        { created_at: new Date(end - 1).toISOString(), follow_up_status: "integrated", how_did_you_hear: "Friend" },
+        { created_at: new Date(end).toISOString(), follow_up_status: "pending", how_did_you_hear: "Poster" },
+        ...Array.from({ length: 12 }, (_, index) => ({
+          created_at: new Date(start + (index + 1) * 1000).toISOString(),
+          follow_up_status: index % 2 === 0 ? "contacted" : "pending",
+          how_did_you_hear: index < 8 ? "Friend" : null,
+        })),
+      ];
+    };
+
+    let response;
+    let payload;
+    try {
+      response = await request("/metrics", { id: adminId });
+      payload = await response.json();
+    } finally {
+      metricsRowsFactory = null;
+    }
 
     assert.equal(response.status, 200);
-    assert.equal(payload.data.totalSubmissions, 3);
-    assert.equal(payload.data.followedUp, 2);
-    assert.equal(payload.data.topDiscoverySource, "Not Specified");
-    assert.equal(payload.data.topDiscoveryCount, 3);
+    assert.equal(payload.data.totalSubmissions, 16);
+    assert.equal(payload.data.dailySubmissions, 14);
+    assert.equal(payload.data.followedUp, 8);
+    assert.equal(payload.data.topDiscoverySource, "Friend");
+    assert.equal(payload.data.topDiscoveryCount, 10);
+    assert.equal(payload.data.discoverySourcesBreakdown["Not Specified"], 4);
+  });
+
+  await t.test("metrics database failures return an API error", async (t) => {
+    t.mock.method(console, "error", () => {});
+    metricsRpcError = new Error("Metrics query failed.");
+    let response;
+    try {
+      response = await request("/metrics", { id: adminId });
+    } finally {
+      metricsRpcError = null;
+    }
+
+    assert.equal(response.status, 500);
   });
 
   await t.test("administrators can export submissions", async () => {
