@@ -3,59 +3,31 @@ import API from '../../api/axios';
 import { FaFileImport, FaCalendarDay, FaUserCheck, FaShareNodes } from "react-icons/fa6";
 
 const MetricsCards = () => {
-  const [metrics, setMetrics] = useState({
-    totalSubmissions: 0,
-    dailySubmissions: 0,
-    followedUp: 0,
-    topDiscoverySource: "No data",
-    topDiscoveryCount: 0,
-  });
+  const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     const fetchMetrics = async () => {
-      setLoading(true);
       try {
-        // Try dedicated metrics endpoint first
         const res = await API.get("/metrics");
-        if (res.data?.data) {
-          setMetrics(res.data.data);
+        const data = res.data?.data;
+        if (
+          !data ||
+          typeof data.totalSubmissions !== "number" ||
+          typeof data.dailySubmissions !== "number" ||
+          typeof data.followedUp !== "number" ||
+          typeof data.topDiscoverySource !== "string" ||
+          typeof data.topDiscoveryCount !== "number" ||
+          !data.discoverySourcesBreakdown ||
+          typeof data.discoverySourcesBreakdown !== "object" ||
+          Array.isArray(data.discoverySourcesBreakdown)
+        ) {
+          throw new Error("Metrics endpoint returned an invalid response.");
         }
-      } catch (error) {
-        console.warn("Metrics endpoint failed, falling back to direct calculation", error);
-        try {
-          const res = await API.get("/first-timers");
-          const submissions = res.data?.data || [];
-          
-          const today = new Date().toISOString().split('T')[0];
-          const daily = submissions.filter(sub => sub.createdAt?.split('T')[0] === today).length;
-
-          const sourceCounts = {};
-          submissions.forEach(sub => {
-            if (sub.howDidYouHear) {
-              sourceCounts[sub.howDidYouHear] = (sourceCounts[sub.howDidYouHear] || 0) + 1;
-            }
-          });
-
-          let topSource = "No data";
-          let maxCount = 0;
-          Object.entries(sourceCounts).forEach(([src, cnt]) => {
-            if (cnt > maxCount) {
-              maxCount = cnt;
-              topSource = src;
-            }
-          });
-
-          setMetrics({
-            totalSubmissions: submissions.length,
-            dailySubmissions: daily,
-            followedUp: submissions.filter(s => s.followUpStatus && s.followUpStatus !== 'pending').length,
-            topDiscoverySource: topSource,
-            topDiscoveryCount: maxCount,
-          });
-        } catch (fallbackError) {
-          console.error("Failed to load metrics", fallbackError);
-        }
+        setMetrics(data);
+      } catch {
+        setUnavailable(true);
       } finally {
         setLoading(false);
       }
@@ -63,6 +35,17 @@ const MetricsCards = () => {
 
     fetchMetrics();
   }, []);
+
+  if (unavailable) {
+    return (
+      <div
+        role="alert"
+        className="w-full rounded-2xl border border-red-200 bg-red-50 p-5 text-sm font-semibold text-red-800"
+      >
+        Dashboard metrics are unavailable right now. Please try again later.
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 w-full">
@@ -76,7 +59,7 @@ const MetricsCards = () => {
             Total Submissions
           </h3>
           <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {loading ? "..." : metrics.totalSubmissions}
+            {loading || !metrics ? "..." : metrics.totalSubmissions}
           </p>
         </div>
       </div>
@@ -88,10 +71,10 @@ const MetricsCards = () => {
         </div>
         <div className="space-y-0.5 sm:space-y-1">
           <h3 className="text-slate-500 text-xs sm:text-sm font-semibold uppercase tracking-wider">
-            Daily Submissions
+            Daily Submissions (Africa/Lagos)
           </h3>
           <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {loading ? "..." : metrics.dailySubmissions}
+            {loading || !metrics ? "..." : metrics.dailySubmissions}
           </p>
         </div>
       </div>
@@ -106,7 +89,7 @@ const MetricsCards = () => {
             Followed Up
           </h3>
           <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {loading ? "..." : metrics.followedUp}
+            {loading || !metrics ? "..." : metrics.followedUp}
           </p>
         </div>
       </div>
@@ -121,11 +104,11 @@ const MetricsCards = () => {
             Discovery Sources
           </h3>
           <div className="flex space-x-1.5 items-baseline">
-            <p className="text-slate-700 text-base sm:text-lg font-bold capitalize truncate max-w-[140px]" title={metrics.topDiscoverySource}>
-              {loading ? "..." : metrics.topDiscoverySource}:
+            <p className="text-slate-700 text-base sm:text-lg font-bold capitalize truncate max-w-[140px]" title={metrics?.topDiscoverySource}>
+              {loading || !metrics ? "..." : metrics.topDiscoverySource}:
             </p>
             <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {loading ? "" : metrics.topDiscoveryCount}
+              {loading || !metrics ? "" : metrics.topDiscoveryCount}
             </p>
           </div>
         </div>

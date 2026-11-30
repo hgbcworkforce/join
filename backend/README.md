@@ -14,7 +14,8 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 6. For an existing database, run `migrations/20261128_add_membership_interest.sql` in the Supabase SQL Editor to add the optional membership-interest field without changing existing submissions.
 7. Before deploying the session-revocation update, run `migrations/20261129_add_session_version.sql` in the Supabase SQL Editor.
 8. Before deploying the database-access update, run `migrations/20261129_lock_down_supabase_rls.sql`.
-9. In **Project Settings** > **API**:
+9. Before deploying the dashboard-metrics update, run `migrations/20261130_add_dashboard_metrics.sql`.
+10. In **Project Settings** > **API**:
    - Copy your **Project URL** (`SUPABASE_URL`)
    - Copy your **service_role** secret (`SUPABASE_SERVICE_ROLE_KEY`)
    - Keep the service-role secret private; it bypasses database row-level security.
@@ -103,6 +104,10 @@ WHERE schemaname = 'public'
 ```
 
 The query should return no rows. Then use only the public anon key from a non-privileged client to attempt a direct read and insert against `first_timers`; both should be denied. Confirm public intake still succeeds through `POST /api/first-timers`.
+
+### Dashboard metrics
+
+The dashboard metrics endpoint aggregates totals, follow-up counts, and discovery sources in PostgreSQL, avoiding the submissions endpoint's page size and REST row limit. The daily count uses the `Africa/Lagos` calendar day, from local midnight up to (but excluding) the following local midnight. Apply `migrations/20261130_add_dashboard_metrics.sql` to existing databases before deploying the backend. If the endpoint is unavailable, the dashboard displays an explicit unavailable state instead of presenting partial totals.
 
 ---
 
