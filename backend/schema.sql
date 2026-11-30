@@ -2,6 +2,8 @@
 -- HGBC INFLUENCERS - FIRST TIMER & GUEST MANAGEMENT SYSTEM
 -- SUPABASE / POSTGRESQL DATABASE SCHEMA
 -- =========================================================================
+-- Reference snapshot of the final schema. Versioned migrations in
+-- ../supabase/migrations are the source of truth for database changes.
 
 -- 1. EXTENSIONS
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
