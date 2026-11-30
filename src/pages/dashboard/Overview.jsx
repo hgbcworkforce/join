@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import API from '../../api/axios';
 import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import MetricsCards from '../../components/dashboard/MetricsCards';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { FaChevronRight } from 'react-icons/fa6';
 
 const Overview = () => {

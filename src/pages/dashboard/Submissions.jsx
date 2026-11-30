@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import API from '../../api/axios';
 import { getMembershipInterestLabel } from '../../data/membershipInterest';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import SubmissionModal from '../../components/dashboard/SubmissionModal';
 import { 
   FaChevronLeft, 

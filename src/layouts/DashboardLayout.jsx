@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../layouts/Sidebar';
 import Header from '../layouts/Header';
@@ -8,8 +8,9 @@ const DashboardLayout = () => {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const location = useLocation();
 
-  // Automatically close mobile sidebar on route change
   useEffect(() => {
+    // Keep the drawer closed after route changes, including browser history navigation.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Synchronize drawer state with the current route.
     setIsMobileOpen(false);
   }, [location.pathname]);
 
@@ -31,8 +32,6 @@ const DashboardLayout = () => {
       >
         {/* Header */}
         <Header 
-          isExpanded={isExpanded} 
-          setIsExpanded={setIsExpanded}
           isMobileOpen={isMobileOpen}
           setIsMobileOpen={setIsMobileOpen}
         />
