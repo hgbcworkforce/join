@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import API from '../../api/axios';
 import { useAuth } from '../../context/useAuth';
+import { USER_ROLE } from '../../../shared/userRoles.js';
 import {
   FaUserGear,
   FaShieldHalved,
@@ -43,7 +44,7 @@ const TeamMembers = () => {
   const [newMemberData, setNewMemberData] = useState({
     fullName: '',
     email: '',
-    role: 'team_member',
+    role: USER_ROLE.TEAM_MEMBER,
     password: '',
   });
   const [addMemberSubmitting, setAddMemberSubmitting] = useState(false);
@@ -61,7 +62,7 @@ const TeamMembers = () => {
 
   // Only administrators can change roles, status, or accounts.
   const currentUserRole = currentUser?.role?.toLowerCase();
-  const isAdmin = currentUserRole === 'admin';
+  const isAdmin = currentUserRole === USER_ROLE.ADMIN;
 
   // Fetch Team Members
   const fetchMembers = useCallback(async () => {
@@ -82,7 +83,7 @@ const TeamMembers = () => {
               id: currentUser.id || 'current-user-id',
               fullName: currentUser.fullName || currentUser.full_name || 'Current User',
               email: currentUser.email,
-              role: currentUser.role || 'team_member',
+              role: currentUser.role || USER_ROLE.TEAM_MEMBER,
               isActive: true,
               createdAt: currentUser.createdAt || new Date().toISOString(),
             },
@@ -101,7 +102,7 @@ const TeamMembers = () => {
             id: currentUser.id || 'current-user-id',
             fullName: currentUser.fullName || currentUser.full_name || 'Current User',
             email: currentUser.email,
-            role: currentUser.role || 'team_member',
+            role: currentUser.role || USER_ROLE.TEAM_MEMBER,
             isActive: true,
             createdAt: currentUser.createdAt || new Date().toISOString(),
           },
@@ -138,29 +139,28 @@ const TeamMembers = () => {
   // Summary Metrics
   const metrics = useMemo(() => {
     const total = members.length;
-    const admins = members.filter(m => m.role === 'admin' || m.role === 'super_admin').length;
-    const pastors = members.filter(m => m.role === 'pastor').length;
-    const teamMembers = members.filter(m => m.role === 'team_member' || !m.role).length;
+    const admins = members.filter(m => m.role === USER_ROLE.ADMIN).length;
+    const pastors = members.filter(m => m.role === USER_ROLE.PASTOR).length;
+    const teamMembers = members.filter(m => m.role === USER_ROLE.TEAM_MEMBER || !m.role).length;
     return { total, admins, pastors, teamMembers };
   }, [members]);
 
   // Formatters
   const formatRole = (role) => {
     if (!role) return 'Team Member';
-    const clean = role.toLowerCase().replace(/_/g, ' ');
-    if (clean === 'super admin') return 'Super Admin';
-    if (clean === 'admin') return 'Administrator';
-    if (clean === 'pastor') return 'Pastor / Minister';
-    if (clean === 'team member') return 'Team Member';
+    const normalizedRole = role.toLowerCase();
+    const clean = normalizedRole.replace(/_/g, ' ');
+    if (normalizedRole === USER_ROLE.ADMIN) return 'Administrator';
+    if (normalizedRole === USER_ROLE.PASTOR) return 'Pastor / Minister';
+    if (normalizedRole === USER_ROLE.TEAM_MEMBER) return 'Team Member';
     return clean.charAt(0).toUpperCase() + clean.slice(1);
   };
 
   const getRoleBadgeStyle = (role) => {
     switch (role?.toLowerCase()) {
-      case 'super_admin':
-      case 'admin':
+      case USER_ROLE.ADMIN:
         return 'bg-purple-100 text-purple-700 border-purple-200';
-      case 'pastor':
+      case USER_ROLE.PASTOR:
         return 'bg-emerald-100 text-emerald-700 border-emerald-200';
       default:
         return 'bg-orange-100 text-orange-700 border-orange-200';
@@ -244,7 +244,7 @@ const TeamMembers = () => {
       setNewMemberData({
         fullName: '',
         email: '',
-        role: 'team_member',
+        role: USER_ROLE.TEAM_MEMBER,
         password: '',
       });
       fetchMembers();
@@ -313,7 +313,7 @@ const TeamMembers = () => {
             <span>You have <strong>Read-Only</strong> access to the Team Directory. Contact a church administrator to request account changes.</span>
           </div>
           <span className="shrink-0 px-2.5 py-0.5 sm:py-1 bg-amber-100 text-amber-800 rounded-lg text-[11px] sm:text-xs font-bold uppercase tracking-wider self-start sm:self-auto">
-            {currentUserRole === 'pastor' ? 'Pastor' : 'Team Member'}
+            {currentUserRole === USER_ROLE.PASTOR ? 'Pastor' : 'Team Member'}
           </span>
         </div>
       )}
@@ -387,7 +387,7 @@ const TeamMembers = () => {
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mr-1 shrink-0">
             <FaFilter className="text-[10px]" /> Filter:
           </span>
-          {['all', 'admin', 'pastor', 'team_member'].map((roleKey) => (
+          {['all', USER_ROLE.ADMIN, USER_ROLE.PASTOR, USER_ROLE.TEAM_MEMBER].map((roleKey) => (
             <button
               key={roleKey}
               onClick={() => setRoleFilter(roleKey)}
@@ -443,7 +443,7 @@ const TeamMembers = () => {
                     (currentUser?.id && member.id === currentUser.id) ||
                     (currentUser?.email && member.email && member.email.toLowerCase() === currentUser.email.toLowerCase())
                   );
-                  const memberRole = member.role || 'team_member';
+                  const memberRole = member.role || USER_ROLE.TEAM_MEMBER;
 
                   return (
                     <tr
@@ -496,9 +496,9 @@ const TeamMembers = () => {
                       {/* Access Role Badge */}
                       <td className="px-6 py-4 text-center">
                         <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border ${getRoleBadgeStyle(memberRole)}`}>
-                          {memberRole === 'admin' || memberRole === 'super_admin' ? (
+                          {memberRole === USER_ROLE.ADMIN ? (
                             <FaShieldHalved className="text-[10px]" />
-                          ) : memberRole === 'pastor' ? (
+                          ) : memberRole === USER_ROLE.PASTOR ? (
                             <FaUserTie className="text-[10px]" />
                           ) : (
                             <FaUserGroup className="text-[10px]" />
@@ -532,7 +532,7 @@ const TeamMembers = () => {
                             <button
                               onClick={() => {
                                 setRoleModalUser(member);
-                                setSelectedNewRole(member.role || 'team_member');
+                                setSelectedNewRole(member.role || USER_ROLE.TEAM_MEMBER);
                               }}
                               className="p-2 text-slate-500 hover:text-orange-600 hover:bg-orange-50 rounded-xl transition-all border border-slate-200 hover:border-orange-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
                               title="Update User Role"
@@ -628,19 +628,19 @@ const TeamMembers = () => {
                 <div className="space-y-2 sm:space-y-2.5">
                   {[
                     {
-                      id: 'team_member',
+                      id: USER_ROLE.TEAM_MEMBER,
                       name: 'Team Member',
                       badge: 'Standard Access',
                       desc: 'Can view and update only submissions assigned to them.',
                     },
                     {
-                      id: 'pastor',
+                      id: USER_ROLE.PASTOR,
                       name: 'Pastor / Leader',
                       badge: 'Ministerial Access',
                       desc: 'Can view and update all submissions, but cannot export, delete, or manage accounts.',
                     },
                     {
-                      id: 'admin',
+                      id: USER_ROLE.ADMIN,
                       name: 'Administrator',
                       badge: 'Full Access',
                       desc: 'Can manage accounts and submissions, and export all records.',
@@ -806,9 +806,9 @@ const TeamMembers = () => {
                   onChange={(e) => setNewMemberData({ ...newMemberData, role: e.target.value })}
                   className="w-full h-11 rounded-xl border border-slate-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 bg-white"
                 >
-                  <option value="team_member">Team Member (Standard)</option>
-                  <option value="pastor">Pastor / Minister</option>
-                  <option value="admin">Administrator (Full Access)</option>
+                  <option value={USER_ROLE.TEAM_MEMBER}>Team Member (Standard)</option>
+                  <option value={USER_ROLE.PASTOR}>Pastor / Minister</option>
+                  <option value={USER_ROLE.ADMIN}>Administrator (Full Access)</option>
                 </select>
               </div>
 

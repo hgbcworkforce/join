@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { USER_ROLE, USER_ROLES } from "../../../shared/userRoles.js";
 import { supabase } from "../config/supabase.js";
 
 // Helper to format user payload
@@ -10,7 +11,7 @@ const mapUser = (u) => {
     fullName: u.full_name,
     full_name: u.full_name,
     email: u.email,
-    role: u.role || "team_member",
+    role: u.role || USER_ROLE.TEAM_MEMBER,
     isActive: u.is_active ?? true,
     createdAt: u.created_at,
     updatedAt: u.updated_at,
@@ -18,8 +19,8 @@ const mapUser = (u) => {
 };
 
 const roleSchema = z.object({
-  role: z.enum(["admin", "super_admin", "team_member", "pastor"], {
-    errorMap: () => ({ message: "Role must be 'team_member', 'admin', 'super_admin', or 'pastor'" }),
+  role: z.enum(USER_ROLES, {
+    errorMap: () => ({ message: `Role must be one of: ${USER_ROLES.join(", ")}` }),
   }),
 });
 
@@ -27,7 +28,7 @@ const createUserSchema = z.object({
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
   email: z.string().email("Invalid email address"),
   password: z.string().min(6, "Password must be at least 6 characters"),
-  role: z.enum(["admin", "super_admin", "team_member", "pastor"]).default("team_member"),
+  role: z.enum(USER_ROLES).default(USER_ROLE.TEAM_MEMBER),
 });
 
 const userStatusSchema = z.object({
@@ -263,7 +264,7 @@ export const createUser = async (req, res, next) => {
           full_name: fullName,
           email: email.toLowerCase().trim(),
           password_hash,
-          role: role || "team_member",
+          role: role || USER_ROLE.TEAM_MEMBER,
           is_active: true,
         },
       ])
