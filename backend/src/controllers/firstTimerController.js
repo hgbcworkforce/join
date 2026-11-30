@@ -76,6 +76,24 @@ const updateFirstTimerSchema = z.object({
   followUpStatus: z.enum(["pending", "contacted", "integrated", "closed", "followed"]).optional(),
   assignedTo: z.string().uuid().nullable().optional(),
 }).strict();
+const createFollowUpNoteSchema = z.object({
+  note: z.string().trim().min(1, "A follow-up note is required.").max(2000, "Follow-up notes must be 2000 characters or fewer."),
+  contactMethod: z.enum(["phone", "whatsapp", "in_person", "email"]),
+  outcome: z.enum(["reached", "no_answer", "message_left", "callback_requested", "not_interested", "other"]),
+}).strict();
+
+const mapFollowUpNote = (row, fallbackAuthor = null) => ({
+  id: row.id,
+  note: row.note,
+  contactMethod: row.contact_method,
+  outcome: row.outcome ?? null,
+  createdAt: row.created_at,
+  author: row.user
+    ? { id: row.user.id, fullName: row.user.full_name }
+    : fallbackAuthor
+      ? { id: fallbackAuthor.id, fullName: fallbackAuthor.name }
+      : null,
+});
 
 // Helper function to map database snake_case row to frontend camelCase
 const mapToCamelCase = (row) => {
@@ -106,6 +124,11 @@ const mapToCamelCase = (row) => {
     assignedTo: row.assigned_to,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(Array.isArray(row.follow_up_notes) && {
+      followUpNotes: row.follow_up_notes
+        .map((note) => mapFollowUpNote(note))
+        .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)),
+    }),
   };
 };
 
@@ -257,8 +280,9 @@ export const getFirstTimerById = async (req, res, next) => {
           id,
           note,
           contact_method,
+          outcome,
           created_at,
-          user:users (id, full_name, email)
+          user:users (id, full_name)
         )
       `)
       .eq("id", id);
@@ -283,6 +307,98 @@ export const getFirstTimerById = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: mapToCamelCase(data),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getAccessibleFirstTimer = async (id, user) => {
+  let query = supabase
+    .from("first_timers")
+    .select("id")
+    .eq("id", id);
+
+  if (user.role === USER_ROLE.TEAM_MEMBER) {
+    query = query.eq("assigned_to", user.id);
+  }
+
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
+  return data;
+};
+
+/**
+ * Protected Endpoint: Retrieve the chronological interaction history for a submission
+ */
+export const getFollowUpNotes = async (req, res, next) => {
+  try {
+    const submission = await getAccessibleFirstTimer(req.params.id, req.user);
+    if (!submission) {
+      return res.status(404).json({
+        success: false,
+        message: "First timer record not found.",
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("follow_up_notes")
+      .select("id, note, contact_method, outcome, created_at, user:users (id, full_name)")
+      .eq("first_timer_id", req.params.id)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
+
+    if (error) throw error;
+
+    return res.status(200).json({
+      success: true,
+      data: (data || []).map((note) => mapFollowUpNote(note)),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Protected Endpoint: Record a follow-up interaction for a submission
+ */
+export const createFollowUpNote = async (req, res, next) => {
+  try {
+    const validation = createFollowUpNoteSchema.safeParse(req.body);
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: validation.error.issues[0].message,
+      });
+    }
+
+    const submission = await getAccessibleFirstTimer(req.params.id, req.user);
+    if (!submission) {
+      return res.status(404).json({
+        success: false,
+        message: "First timer record not found.",
+      });
+    }
+
+    const { note, contactMethod, outcome } = validation.data;
+    const { data, error } = await supabase
+      .from("follow_up_notes")
+      .insert([{
+        first_timer_id: req.params.id,
+        user_id: req.user.id,
+        note,
+        contact_method: contactMethod,
+        outcome,
+      }])
+      .select("id, note, contact_method, outcome, created_at")
+      .single();
+
+    if (error) throw error;
+
+    return res.status(201).json({
+      success: true,
+      message: "Follow-up interaction recorded successfully.",
+      data: mapFollowUpNote(data, req.user),
     });
   } catch (error) {
     next(error);

@@ -39,6 +39,11 @@ const store = {
     { id: assignedSubmissionId, full_name: "Assigned Guest", email: "assigned@example.org", phone_number: "123", gender: "male", status: "student", assigned_to: teamMemberId, follow_up_status: "pending", created_at: "2026-01-03T00:00:00.000Z" },
     { id: unassignedSubmissionId, full_name: "Other Guest", email: "other@example.org", phone_number: "456", gender: "female", status: "professional", assigned_to: null, follow_up_status: "contacted", created_at: "2026-01-02T00:00:00.000Z" },
   ],
+  follow_up_notes: [
+    { id: "note-later", first_timer_id: assignedSubmissionId, user_id: pastorId, note: "Shared an invitation.", contact_method: "phone", outcome: "reached", created_at: "2026-03-02T10:00:00.000Z" },
+    { id: "note-earlier", first_timer_id: assignedSubmissionId, user_id: teamMemberId, note: "No answer.", contact_method: "whatsapp", outcome: "no_answer", created_at: "2026-03-01T10:00:00.000Z" },
+    { id: "note-unassigned", first_timer_id: unassignedSubmissionId, user_id: pastorId, note: "Please visit next Sunday.", contact_method: "in_person", outcome: "callback_requested", created_at: "2026-03-03T10:00:00.000Z" },
+  ],
 };
 
 const matches = (row, filters) => filters.every(({ field, operator, value }) => {
@@ -97,6 +102,7 @@ const makeQuery = (table) => {
   let first = 0;
   let last = Number.POSITIVE_INFINITY;
   let head = false;
+  const orderings = [];
 
   const query = {
     select(_columns, options = {}) {
@@ -118,7 +124,8 @@ const makeQuery = (table) => {
     or() {
       return this;
     },
-    order() {
+    order(field, { ascending = true } = {}) {
+      orderings.push({ field, ascending });
       return this;
     },
     range(start, end) {
@@ -148,6 +155,14 @@ const makeQuery = (table) => {
     },
     execute(single = false) {
       const rows = store[table] || [];
+      const withNoteAuthor = (row) => {
+        if (table !== "follow_up_notes") return row;
+        const author = store.users.find((user) => user.id === row.user_id);
+        return {
+          ...row,
+          user: author ? { id: author.id, full_name: author.full_name } : null,
+        };
+      };
 
       if (action === "insert") {
         const inserted = values.map((value, index) => ({
@@ -159,7 +174,8 @@ const makeQuery = (table) => {
           ...value,
         }));
         store[table].push(...inserted);
-        return { data: single ? inserted[0] : inserted, error: null, count: inserted.length };
+        const responseRows = inserted.map(withNoteAuthor);
+        return { data: single ? responseRows[0] : responseRows, error: null, count: inserted.length };
       }
 
       const selected = rows.filter((row) => matches(row, filters));
@@ -181,7 +197,16 @@ const makeQuery = (table) => {
       if (head) {
         return { data: null, error: null, count: selected.length };
       }
-      const paged = selected.slice(first, last + 1);
+      const ordered = table === "follow_up_notes"
+        ? [...selected].sort((left, right) => {
+          for (const { field, ascending } of orderings) {
+            const comparison = String(left[field] ?? "").localeCompare(String(right[field] ?? ""));
+            if (comparison !== 0) return ascending ? comparison : -comparison;
+          }
+          return 0;
+        })
+        : selected;
+      const paged = ordered.slice(first, last + 1).map(withNoteAuthor);
       return { data: single ? paged[0] || null : paged, error: null, count: selected.length };
     },
     then(resolve, reject) {
@@ -479,6 +504,110 @@ test("team members are limited to assigned submissions and follow-up status chan
       body: { assignedTo: pastorId },
     });
     assert.equal(assignmentResponse.status, 403);
+  });
+});
+
+test("follow-up notes preserve assignment scope, attribution, and chronological persistence", async (t) => {
+  await t.test("anonymous users cannot retrieve or create notes", async () => {
+    const path = `/first-timers/${assignedSubmissionId}/follow-up-notes`;
+    assert.equal((await request(path)).status, 401);
+    assert.equal((await request(path, {
+      method: "POST",
+      body: { note: "A call was made.", contactMethod: "phone", outcome: "reached" },
+    })).status, 401);
+  });
+
+  await t.test("team members can read and add notes only for assigned submissions", async () => {
+    const path = `/first-timers/${assignedSubmissionId}/follow-up-notes`;
+    const listResponse = await request(path, { id: teamMemberId });
+    const listPayload = await listResponse.json();
+
+    assert.equal(listResponse.status, 200);
+    assert.deepEqual(listPayload.data.map(({ id }) => id), ["note-earlier", "note-later"]);
+    assert.equal(listPayload.data[0].author.fullName, "Team Member");
+    assert.equal(listPayload.data[0].outcome, "no_answer");
+
+    const notesBefore = store.follow_up_notes.length;
+    const invalidResponse = await request(path, {
+      id: teamMemberId,
+      method: "POST",
+      body: { note: "   ", contactMethod: "phone", outcome: "reached" },
+    });
+    assert.equal(invalidResponse.status, 400);
+    assert.equal(store.follow_up_notes.length, notesBefore);
+
+    const invalidOutcomeResponse = await request(path, {
+      id: teamMemberId,
+      method: "POST",
+      body: { note: "A valid note.", contactMethod: "phone", outcome: "unknown" },
+    });
+    assert.equal(invalidOutcomeResponse.status, 400);
+    assert.equal(store.follow_up_notes.length, notesBefore);
+
+    const createResponse = await request(path, {
+      id: teamMemberId,
+      method: "POST",
+      body: {
+        note: "  Invited them to the newcomers gathering.  ",
+        contactMethod: "whatsapp",
+        outcome: "callback_requested",
+        userId: pastorId,
+        createdAt: "2000-01-01T00:00:00.000Z",
+      },
+    });
+    assert.equal(createResponse.status, 400);
+    assert.equal(store.follow_up_notes.length, notesBefore);
+
+    const validCreateResponse = await request(path, {
+      id: teamMemberId,
+      method: "POST",
+      body: {
+        note: "  Invited them to the newcomers gathering.  ",
+        contactMethod: "whatsapp",
+        outcome: "callback_requested",
+      },
+    });
+    const created = await validCreateResponse.json();
+    const persisted = store.follow_up_notes.find(({ id }) => id === created.data.id);
+
+    assert.equal(validCreateResponse.status, 201);
+    assert.equal(created.data.note, "Invited them to the newcomers gathering.");
+    assert.equal(created.data.author.fullName, "Team Member");
+    assert.equal(persisted.user_id, teamMemberId);
+    assert.equal(persisted.outcome, "callback_requested");
+    assert.ok(persisted.created_at);
+
+    const unassignedPath = `/first-timers/${unassignedSubmissionId}/follow-up-notes`;
+    assert.equal((await request(unassignedPath, { id: teamMemberId })).status, 404);
+    assert.equal((await request(unassignedPath, {
+      id: teamMemberId,
+      method: "POST",
+      body: { note: "Unauthorized note.", contactMethod: "phone", outcome: "reached" },
+    })).status, 404);
+
+    const refreshedResponse = await request(path, { id: teamMemberId });
+    const refreshed = await refreshedResponse.json();
+    assert.deepEqual(
+      refreshed.data.map(({ note }) => note),
+      ["No answer.", "Shared an invitation.", "Invited them to the newcomers gathering."]
+    );
+  });
+
+  await t.test("pastors and administrators can access notes for unassigned submissions", async () => {
+    const path = `/first-timers/${unassignedSubmissionId}/follow-up-notes`;
+    const pastorResponse = await request(path, { id: pastorId });
+    const pastorPayload = await pastorResponse.json();
+    assert.equal(pastorResponse.status, 200);
+    assert.equal(pastorPayload.data[0].author.fullName, "Pastor");
+
+    const adminResponse = await request(path, {
+      id: adminId,
+      method: "POST",
+      body: { note: "Follow-up scheduled.", contactMethod: "in_person", outcome: "reached" },
+    });
+    const adminPayload = await adminResponse.json();
+    assert.equal(adminResponse.status, 201);
+    assert.equal(adminPayload.data.author.fullName, "Administrator");
   });
 });
 

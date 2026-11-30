@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import API from '../../api/axios';
 import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import { 
   FaUser, 
@@ -17,9 +18,61 @@ import {
   FaShieldHalved
 } from 'react-icons/fa6';
 
+const contactMethodLabels = {
+    phone: 'Phone',
+    whatsapp: 'WhatsApp',
+    in_person: 'In person',
+    email: 'Email',
+};
+
+const outcomeLabels = {
+    reached: 'Reached',
+    no_answer: 'No answer',
+    message_left: 'Message left',
+    callback_requested: 'Callback requested',
+    not_interested: 'Not interested',
+    other: 'Other',
+};
+
 const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFollowed, onDelete }) => {
     const [copiedField, setCopiedField] = useState("");
     const [updatingStatus, setUpdatingStatus] = useState(false);
+    const [followUpNotes, setFollowUpNotes] = useState([]);
+    const [notesLoading, setNotesLoading] = useState(true);
+    const [notesError, setNotesError] = useState("");
+    const [noteText, setNoteText] = useState("");
+    const [contactMethod, setContactMethod] = useState("phone");
+    const [outcome, setOutcome] = useState("reached");
+    const [savingNote, setSavingNote] = useState(false);
+
+    useEffect(() => {
+        if (!data?.id) return undefined;
+
+        let active = true;
+        setFollowUpNotes([]);
+        setNotesError("");
+        setNotesLoading(true);
+
+        API.get(`/first-timers/${data.id}/follow-up-notes`)
+            .then((response) => {
+                if (!Array.isArray(response.data?.data)) {
+                    throw new Error('Follow-up history could not be loaded.');
+                }
+                if (active) setFollowUpNotes(response.data.data);
+            })
+            .catch((error) => {
+                if (active) {
+                    setNotesError(error.response?.data?.message || error.message || 'Failed to load follow-up history.');
+                }
+            })
+            .finally(() => {
+                if (active) setNotesLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [data?.id]);
 
     const copyToClipboard = (text, fieldName) => {
         navigator.clipboard.writeText(text);
@@ -37,6 +90,34 @@ const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFo
         setUpdatingStatus(true);
         await onToggleFollowed(data);
         setUpdatingStatus(false);
+    };
+
+    const handleNoteSubmit = async (event) => {
+        event.preventDefault();
+        if (savingNote || !noteText.trim()) return;
+
+        setSavingNote(true);
+        setNotesError("");
+        try {
+            const response = await API.post(`/first-timers/${data.id}/follow-up-notes`, {
+                note: noteText,
+                contactMethod,
+                outcome,
+            });
+            const createdNote = response.data?.data;
+            if (!createdNote) {
+                throw new Error('Follow-up interaction could not be saved.');
+            }
+
+            setFollowUpNotes((previous) => [...previous, createdNote].sort(
+                (left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)
+            ));
+            setNoteText("");
+        } catch (error) {
+            setNotesError(error.response?.data?.message || error.message || 'Failed to save follow-up interaction.');
+        } finally {
+            setSavingNote(false);
+        }
     };
 
     return (
@@ -186,6 +267,106 @@ const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFo
                             </div>
                         </section>
                     </div>
+
+                    <section className="space-y-4" aria-labelledby="follow-up-history-heading">
+                        <div className="flex items-center gap-2 text-slate-400">
+                            <FaClock />
+                            <h2 id="follow-up-history-heading" className="text-[11px] font-black uppercase tracking-widest">
+                                Follow-up History
+                            </h2>
+                        </div>
+
+                        {notesError && (
+                            <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                                {notesError}
+                            </p>
+                        )}
+
+                        {notesLoading ? (
+                            <p className="text-sm text-slate-500">Loading follow-up history...</p>
+                        ) : followUpNotes.length === 0 ? (
+                            <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                                No follow-up interactions have been recorded.
+                            </p>
+                        ) : (
+                            <ol className="space-y-3">
+                                {followUpNotes.map((interaction) => (
+                                    <li key={interaction.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[10px] font-bold text-orange-700">
+                                                {outcomeLabels[interaction.outcome] || 'Outcome not recorded'}
+                                            </span>
+                                            <span className="text-xs font-semibold text-slate-600">
+                                                {contactMethodLabels[interaction.contactMethod] || interaction.contactMethod || 'Method not recorded'}
+                                            </span>
+                                            <time dateTime={interaction.createdAt} className="ml-auto text-xs text-slate-400">
+                                                {new Date(interaction.createdAt).toLocaleString()}
+                                            </time>
+                                        </div>
+                                        <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
+                                            {interaction.note}
+                                        </p>
+                                        <p className="mt-2 text-xs font-medium text-slate-400">
+                                            Recorded by {interaction.author?.fullName || 'Staff member'}
+                                        </p>
+                                    </li>
+                                ))}
+                            </ol>
+                        )}
+
+                        {canUpdateFollowUp && (
+                            <form onSubmit={handleNoteSubmit} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                                <h3 className="text-sm font-bold text-slate-800">Record an interaction</h3>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Note
+                                    <textarea
+                                        value={noteText}
+                                        onChange={(event) => setNoteText(event.target.value)}
+                                        maxLength={2000}
+                                        required
+                                        rows={3}
+                                        className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm font-normal text-slate-700 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+                                        placeholder="Describe the interaction and any relevant next steps."
+                                    />
+                                </label>
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <label className="text-xs font-semibold text-slate-600">
+                                        Contact method
+                                        <select
+                                            value={contactMethod}
+                                            onChange={(event) => setContactMethod(event.target.value)}
+                                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm font-normal text-slate-700 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+                                        >
+                                            {Object.entries(contactMethodLabels).map(([value, label]) => (
+                                                <option key={value} value={value}>{label}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <label className="text-xs font-semibold text-slate-600">
+                                        Outcome
+                                        <select
+                                            value={outcome}
+                                            onChange={(event) => setOutcome(event.target.value)}
+                                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm font-normal text-slate-700 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+                                        >
+                                            {Object.entries(outcomeLabels).map(([value, label]) => (
+                                                <option key={value} value={value}>{label}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                </div>
+                                <div className="flex justify-end">
+                                    <button
+                                        type="submit"
+                                        disabled={savingNote || !noteText.trim()}
+                                        className="rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        {savingNote ? 'Saving…' : 'Save interaction'}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </section>
                 </div>
 
                 {/* Footer Actions (Responsive Buttons) */}
