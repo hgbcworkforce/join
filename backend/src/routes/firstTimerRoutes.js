@@ -9,17 +9,18 @@ import {
 } from "../controllers/firstTimerController.js";
 import { authenticateToken, requireAdmin, requireRoles } from "../middlewares/authMiddleware.js";
 import { submissionLimiter } from "../middlewares/rateLimiter.js";
+import { USER_ROLE } from "../../../shared/userRoles.js";
 
 const router = Router();
 
 // Public route for form submission from landing page
 router.post("/", submissionLimiter, createFirstTimer);
 
-router.get("/", authenticateToken, requireRoles("team_member", "pastor", "admin"), getFirstTimers);
+router.get("/", authenticateToken, requireRoles(USER_ROLE.TEAM_MEMBER, USER_ROLE.PASTOR, USER_ROLE.ADMIN), getFirstTimers);
 router.get("/export", authenticateToken, requireAdmin, exportCSV);
-router.get("/:id", authenticateToken, requireRoles("team_member", "pastor", "admin"), getFirstTimerById);
+router.get("/:id", authenticateToken, requireRoles(USER_ROLE.TEAM_MEMBER, USER_ROLE.PASTOR, USER_ROLE.ADMIN), getFirstTimerById);
 
-router.patch("/:id", authenticateToken, requireRoles("team_member", "pastor", "admin"), updateFirstTimer);
+router.patch("/:id", authenticateToken, requireRoles(USER_ROLE.TEAM_MEMBER, USER_ROLE.PASTOR, USER_ROLE.ADMIN), updateFirstTimer);
 router.delete("/:id", authenticateToken, requireAdmin, deleteFirstTimer);
 
 export default router;

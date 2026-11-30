@@ -1,5 +1,6 @@
 import { Parser } from "json2csv";
 import { z } from "zod";
+import { USER_ROLE } from "../../../shared/userRoles.js";
 import { supabase } from "../config/supabase.js";
 
 const membershipInterestValues = ["interested", "more_info", "not_now"];
@@ -133,7 +134,7 @@ export const getFirstTimers = async (req, res, next) => {
       .from("first_timers")
       .select("*", { count: "exact" });
 
-    if (req.user.role === "team_member") {
+    if (req.user.role === USER_ROLE.TEAM_MEMBER) {
       query = query.eq("assigned_to", req.user.id);
     }
 
@@ -206,7 +207,7 @@ export const getFirstTimerById = async (req, res, next) => {
       `)
       .eq("id", id);
 
-    if (req.user.role === "team_member") {
+    if (req.user.role === USER_ROLE.TEAM_MEMBER) {
       query = query.eq("assigned_to", req.user.id);
     }
 
@@ -255,14 +256,14 @@ export const updateFirstTimer = async (req, res, next) => {
       });
     }
 
-    if (req.user.role === "team_member" && assignedTo !== undefined) {
+    if (req.user.role === USER_ROLE.TEAM_MEMBER && assignedTo !== undefined) {
       return res.status(403).json({
         success: false,
         message: "Team members cannot change submission assignments.",
       });
     }
 
-    if (req.user.role === "team_member" && followUpStatus === undefined) {
+    if (req.user.role === USER_ROLE.TEAM_MEMBER && followUpStatus === undefined) {
       return res.status(400).json({
         success: false,
         message: "A follow-up status is required.",
@@ -280,7 +281,7 @@ export const updateFirstTimer = async (req, res, next) => {
         throw assigneeError;
       }
 
-      if (!assignee || assignee.role !== "team_member" || assignee.is_active !== true) {
+      if (!assignee || assignee.role !== USER_ROLE.TEAM_MEMBER || assignee.is_active !== true) {
         return res.status(400).json({
           success: false,
           message: "Submissions can only be assigned to active team members.",
@@ -301,7 +302,7 @@ export const updateFirstTimer = async (req, res, next) => {
       .update(updates)
       .eq("id", id);
 
-    if (req.user.role === "team_member") {
+    if (req.user.role === USER_ROLE.TEAM_MEMBER) {
       query = query.eq("assigned_to", req.user.id);
     }
 

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import bcrypt from "bcryptjs";
 import express from "express";
 import jwt from "jsonwebtoken";
+import { USER_ROLE, USER_ROLES } from "../../shared/userRoles.js";
 import { signAccessToken } from "../src/config/jwt.js";
 
 const secret = "t2-test-signing-secret-0123456789abcdef";
@@ -333,6 +335,87 @@ test("anonymous, disabled, and role-restricted requests are rejected", async (t)
       });
       assert.equal(response.status, 403, `${method} ${path} should be forbidden`);
     }
+  });
+});
+
+test("user role definitions match the database and reject unsupported roles", async (t) => {
+  const schemaSql = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
+  const databaseRoleDefinition = schemaSql.match(/CREATE TYPE user_role_type AS ENUM \(([^)]+)\)/);
+
+  assert.ok(databaseRoleDefinition, "database schema should define user_role_type");
+  const databaseRoles = [...databaseRoleDefinition[1].matchAll(/'([^']+)'/g)]
+    .map(([, role]) => role);
+  assert.deepEqual(databaseRoles, USER_ROLES);
+
+  await t.test("all supported roles can be created and promoted", async () => {
+    const createdUserIds = [];
+    try {
+      for (const role of USER_ROLES) {
+        const createResponse = await request("/users", {
+          id: adminId,
+          method: "POST",
+          body: {
+            fullName: `Role Test ${role}`,
+            email: `role-test-${role}@example.org`,
+            password: "temporary-password",
+            role,
+          },
+        });
+        const created = await createResponse.json();
+
+        assert.equal(createResponse.status, 201);
+        assert.equal(created.data.role, role);
+        createdUserIds.push(created.data.id);
+      }
+
+      const targetUserId = createdUserIds[0];
+      for (const role of USER_ROLES) {
+        const response = await request(`/users/${targetUserId}/role`, {
+          id: adminId,
+          method: "PATCH",
+          body: { role },
+        });
+        const payload = await response.json();
+
+        assert.equal(response.status, 200);
+        assert.equal(payload.data.role, role);
+        assert.equal(store.users.find((user) => user.id === targetUserId).role, role);
+      }
+    } finally {
+      for (const id of createdUserIds) {
+        const createdUserIndex = store.users.findIndex((user) => user.id === id);
+        if (createdUserIndex !== -1) store.users.splice(createdUserIndex, 1);
+      }
+    }
+  });
+
+  await t.test("super_admin is rejected for creation and promotion before persistence", async () => {
+    const usersBefore = store.users.length;
+    const createResponse = await request("/users", {
+      id: adminId,
+      method: "POST",
+      body: {
+        fullName: "Unsupported Role User",
+        email: "unsupported-role@example.org",
+        password: "temporary-password",
+        role: "super_admin",
+      },
+    });
+    assert.equal(createResponse.status, 400);
+    assert.equal(store.users.length, usersBefore);
+
+    const targetUser = store.users.find((user) => user.id === teamMemberId);
+    const originalRole = targetUser.role;
+    const originalSessionVersion = targetUser.session_version;
+    const updateResponse = await request(`/users/${teamMemberId}/role`, {
+      id: adminId,
+      method: "PATCH",
+      body: { role: "super_admin" },
+    });
+
+    assert.equal(updateResponse.status, 400);
+    assert.equal(targetUser.role, originalRole);
+    assert.equal(targetUser.session_version, originalSessionVersion);
   });
 });
 

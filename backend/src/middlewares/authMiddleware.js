@@ -1,5 +1,6 @@
 import { supabase } from "../config/supabase.js";
 import { verifyAccessToken } from "../config/jwt.js";
+import { USER_ROLE } from "../../../shared/userRoles.js";
 
 export const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers["authorization"] || req.headers["Authorization"];
@@ -84,4 +85,4 @@ export const requireRoles = (...allowedRoles) => (req, res, next) => {
   return next();
 };
 
-export const requireAdmin = requireRoles("admin");
+export const requireAdmin = requireRoles(USER_ROLE.ADMIN);
