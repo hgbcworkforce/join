@@ -3,6 +3,8 @@ import {
   createFirstTimer,
   getFirstTimers,
   getFirstTimerById,
+  getFollowUpNotes,
+  createFollowUpNote,
   updateFirstTimer,
   deleteFirstTimer,
   exportCSV,
@@ -18,6 +20,8 @@ router.post("/", submissionLimiter, createFirstTimer);
 
 router.get("/", authenticateToken, requireRoles(USER_ROLE.TEAM_MEMBER, USER_ROLE.PASTOR, USER_ROLE.ADMIN), getFirstTimers);
 router.get("/export", authenticateToken, requireAdmin, exportCSV);
+router.get("/:id/follow-up-notes", authenticateToken, requireRoles(USER_ROLE.TEAM_MEMBER, USER_ROLE.PASTOR, USER_ROLE.ADMIN), getFollowUpNotes);
+router.post("/:id/follow-up-notes", authenticateToken, requireRoles(USER_ROLE.TEAM_MEMBER, USER_ROLE.PASTOR, USER_ROLE.ADMIN), createFollowUpNote);
 router.get("/:id", authenticateToken, requireRoles(USER_ROLE.TEAM_MEMBER, USER_ROLE.PASTOR, USER_ROLE.ADMIN), getFirstTimerById);
 
 router.patch("/:id", authenticateToken, requireRoles(USER_ROLE.TEAM_MEMBER, USER_ROLE.PASTOR, USER_ROLE.ADMIN), updateFirstTimer);

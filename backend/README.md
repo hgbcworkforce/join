@@ -16,7 +16,8 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 8. Before deploying the database-access update, run `migrations/20261129_lock_down_supabase_rls.sql`.
 9. Before deploying the dashboard-metrics update, run `migrations/20261130_add_dashboard_metrics.sql`.
 10. Before deploying the privacy-retention update, run `migrations/20261130_add_first_timer_retention.sql`. This enables `pg_cron` and schedules an hourly deletion of submissions older than 13 months; related follow-up notes are deleted by the foreign-key cascade.
-11. In **Project Settings** > **API**:
+11. Before deploying follow-up interaction history, run `migrations/20261130_add_follow_up_note_outcomes.sql` to add the outcome field and chronological lookup index.
+12. In **Project Settings** > **API**:
    - Copy your **Project URL** (`SUPABASE_URL`)
    - Copy your **service_role** secret (`SUPABASE_SERVICE_ROLE_KEY`)
    - Keep the service-role secret private; it bypasses database row-level security.

@@ -92,6 +92,8 @@ CREATE TABLE IF NOT EXISTS follow_up_notes (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     note TEXT NOT NULL,
     contact_method TEXT, -- 'phone', 'whatsapp', 'in_person', 'email'
+    outcome TEXT CONSTRAINT follow_up_notes_outcome_check
+        CHECK (outcome IS NULL OR outcome IN ('reached', 'no_answer', 'message_left', 'callback_requested', 'not_interested', 'other')),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -102,6 +104,8 @@ CREATE INDEX IF NOT EXISTS idx_first_timers_status ON first_timers (status);
 CREATE INDEX IF NOT EXISTS idx_first_timers_email ON first_timers (email);
 CREATE INDEX IF NOT EXISTS idx_first_timers_phone ON first_timers (phone_number);
 CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
+CREATE INDEX IF NOT EXISTS idx_follow_up_notes_first_timer_created_at
+    ON follow_up_notes (first_timer_id, created_at, id);
 
 -- 7. UPDATED_AT TRIGGER FUNCTION
 CREATE OR REPLACE FUNCTION trigger_set_timestamp()
