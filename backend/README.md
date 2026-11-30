@@ -26,6 +26,8 @@ The schema enables RLS on submissions, users, and follow-up notes without granti
 
 ## 2. Local Development
 
+Use Node.js 22 or newer, as required by the Supabase client runtime.
+
 1. Navigate to the backend directory:
    ```bash
    cd backend
@@ -65,7 +67,7 @@ The schema enables RLS on submissions, users, and follow-up notes without granti
 4. Set the following configuration:
    - **Name**: `hgbc-firsttimer-api`
    - **Root Directory**: `backend` (if in monorepo) or leave blank if deployed from separate repo.
-   - **Environment**: `Node`
+   - **Environment**: `Node` (Node.js 22 or newer; enforced by `package.json`)
    - **Build Command**: `npm install`
    - **Start Command**: `npm start`
    - **Health Check Path**: `/api/health`
