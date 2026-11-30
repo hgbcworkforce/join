@@ -151,7 +151,7 @@ const TeamMembers = () => {
     const normalizedRole = role.toLowerCase();
     const clean = normalizedRole.replace(/_/g, ' ');
     if (normalizedRole === USER_ROLE.ADMIN) return 'Administrator';
-    if (normalizedRole === USER_ROLE.PASTOR) return 'Pastor / Minister';
+    if (normalizedRole === USER_ROLE.PASTOR) return 'Pastor';
     if (normalizedRole === USER_ROLE.TEAM_MEMBER) return 'Team Member';
     return clean.charAt(0).toUpperCase() + clean.slice(1);
   };
@@ -273,9 +273,6 @@ const TeamMembers = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="p-2 sm:p-2.5 bg-orange-100 text-orange-600 rounded-xl">
-              <FaUserGear className="text-lg sm:text-xl" />
-            </div>
             <div>
               <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">Team Members</h2>
               <p className="text-slate-500 text-xs sm:text-sm mt-0.5">Directory of workforce ministers, admins, and follow-up team members.</p>
@@ -323,9 +320,9 @@ const TeamMembers = () => {
 
         {/* Total Members */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Members</p>
-            <p className="text-2xl font-extrabold text-slate-900 mt-0.5 sm:mt-1">{loading ? '...' : metrics.total}</p>
+          <div className="space-y-3">
+            <p className="text-slate-500 text-sm font-medium">Total Members</p>
+            <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">{loading ? '...' : metrics.total}</p>
           </div>
           <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center text-lg sm:text-xl">
             <FaUserGroup />
@@ -334,9 +331,9 @@ const TeamMembers = () => {
 
         {/* Administrators */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Administrators</p>
-            <p className="text-2xl font-extrabold text-purple-700 mt-0.5 sm:mt-1">{loading ? '...' : metrics.admins}</p>
+          <div className="space-y-3">
+            <p className="text-slate-500 text-sm font-medium">Administrators</p>
+            <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">{loading ? '...' : metrics.admins}</p>
           </div>
           <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg sm:text-xl">
             <FaShieldHalved />
@@ -345,9 +342,9 @@ const TeamMembers = () => {
 
         {/* Pastors & Ministers */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pastors / Leaders</p>
-            <p className="text-2xl font-extrabold text-emerald-700 mt-0.5 sm:mt-1">{loading ? '...' : metrics.pastors}</p>
+          <div className="space-y-3">
+            <p className="text-slate-500 text-sm font-medium">Pastors</p>
+            <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">{loading ? '...' : metrics.pastors}</p>
           </div>
           <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg sm:text-xl">
             <FaUserTie />
@@ -356,9 +353,9 @@ const TeamMembers = () => {
 
         {/* Follow-up Team */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Follow-Up Workers</p>
-            <p className="text-2xl font-extrabold text-slate-700 mt-0.5 sm:mt-1">{loading ? '...' : metrics.teamMembers}</p>
+          <div className="space-y-3">
+            <p className="text-slate-500 text-sm font-medium">Follow-Up Members</p>
+            <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">{loading ? '...' : metrics.teamMembers}</p>
           </div>
           <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg sm:text-xl">
             <FaUserGear />
@@ -807,7 +804,7 @@ const TeamMembers = () => {
                   className="w-full h-11 rounded-xl border border-slate-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 bg-white"
                 >
                   <option value={USER_ROLE.TEAM_MEMBER}>Team Member (Standard)</option>
-                  <option value={USER_ROLE.PASTOR}>Pastor / Minister</option>
+                  <option value={USER_ROLE.PASTOR}>Pastor</option>
                   <option value={USER_ROLE.ADMIN}>Administrator (Full Access)</option>
                 </select>
               </div>

@@ -208,6 +208,10 @@ AS $function$
         FROM public.first_timers
         CROSS JOIN day_bounds
     ),
+    account_totals AS (
+        SELECT COUNT(*) AS total_accounts
+        FROM public.users
+    ),
     source_counts AS (
         SELECT
             COALESCE(how_did_you_hear, 'Not Specified') AS source,
@@ -231,6 +235,7 @@ AS $function$
     )
     SELECT jsonb_build_object(
         'totalSubmissions', totals.total_submissions,
+        'totalAccounts', account_totals.total_accounts,
         'retainedSubmissions', totals.retained_submissions,
         'dailySubmissions', totals.daily_submissions,
         'followedUp', totals.followed_up,
@@ -247,6 +252,7 @@ AS $function$
         'discoverySourcesBreakdown', source_totals.discovery_sources_breakdown
     )
     FROM totals
+    CROSS JOIN account_totals
     CROSS JOIN source_totals;
 $function$;
 

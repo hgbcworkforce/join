@@ -1,12 +1,47 @@
-import { useState, useEffect } from 'react';
-import API from '../../api/axios';
-import {
-  FaFileImport,
-  FaDatabase,
-  FaCalendarDay,
-  FaUserCheck,
-  FaShareNodes,
-} from "react-icons/fa6";
+import { createElement, useEffect, useState } from "react";
+import API from "../../api/axios";
+import { CalendarCheck, Compass, ListCheck, UserRoundGroup, UserRoundPlus } from "lucide-react";
+
+const MetricCard = ({
+  title,
+  icon: Icon,
+  iconClassName,
+  value,
+  valueTitle,
+  secondaryValue,
+  secondaryTitle,
+}) => (
+  <div className="group flex items-start justify-between p-4 sm:p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm transition-all duration-300  cursor-default">
+    <div className="flex flex-col space-y-3">
+      <h3 className="text-slate-500 text-sm font-medium">
+        {title}
+      </h3>
+      {secondaryValue !== undefined ? (
+        <div className="flex space-x-1.5 items-baseline">
+          <p
+            className="text-slate-700 text-base sm:text-lg font-bold capitalize truncate max-w-[140px]"
+            title={secondaryTitle}
+          >
+            {secondaryValue}
+          </p>
+          <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
+            {value}
+          </p>
+        </div>
+      ) : (
+        <p
+          className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight"
+          title={valueTitle}
+        >
+          {value}
+        </p>
+      )}
+    </div>
+    <div className={`p-2.5 sm:p-3 rounded-xl mb-3 sm:mb-4 ${iconClassName}`}>
+      {createElement(Icon, { className: "text-2xl sm:text-3xl" })}
+    </div>
+  </div>
+);
 
 const MetricsCards = () => {
   const [metrics, setMetrics] = useState(null);
@@ -21,6 +56,7 @@ const MetricsCards = () => {
         if (
           !data ||
           typeof data.totalSubmissions !== "number" ||
+          typeof data.totalAccounts !== "number" ||
           typeof data.retainedSubmissions !== "number" ||
           typeof data.dailySubmissions !== "number" ||
           typeof data.followedUp !== "number" ||
@@ -56,87 +92,54 @@ const MetricsCards = () => {
     );
   }
 
+  const isReady = !loading && Boolean(metrics);
+
+  const cardConfigs = [
+    {
+      key: "totalSubmissions",
+      title: "Total Submissions",
+      icon: UserRoundGroup,
+      iconClassName: "bg-blue-50 text-blue-600",
+      value: isReady ? metrics.totalSubmissions : "...",
+    },
+    {
+      key: "dailySubmissions",
+      title: "Submissions Today",
+      icon: CalendarCheck,
+      iconClassName: "bg-green-50 text-green-600",
+      value: isReady ? metrics.dailySubmissions : "...",
+    },
+    {
+      key: "followUpCompletion",
+      title: "Follow-up Completion",
+      icon: ListCheck,
+      iconClassName: "bg-purple-50 text-purple-600",
+      value: isReady ? `${metrics.followUpCompletion}%` : "...",
+    },
+    {
+      key: "topDiscoveryChannel",
+      title: "Top Discovery Channel",
+      icon: Compass,
+      iconClassName: "bg-orange-50 text-orange-600",
+      secondaryValue: isReady ? metrics.topDiscoverySource : "...",
+      secondaryTitle: metrics?.topDiscoverySource,
+      value: isReady ? `${metrics.topDiscoveryShare}%` : "",
+    },
+    {
+      key: "totalAccounts",
+      title: "Total Accounts",
+      icon: UserRoundPlus,
+      iconClassName: "bg-cyan-50 text-cyan-600",
+      value: isReady ? metrics.totalAccounts : "...",
+      valueTitle: "All staff accounts",
+    },
+  ];
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-6 w-full">
-      {/* Total Submissions */}
-      <div className="group flex flex-col items-start p-4 sm:p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 cursor-default">
-        <div className="p-2.5 sm:p-3 bg-blue-50 text-blue-600 rounded-xl mb-3 sm:mb-4">
-          <FaFileImport className="text-2xl sm:text-3xl" />
-        </div>
-        <div className="space-y-0.5 sm:space-y-1">
-          <h3 className="text-slate-500 text-xs sm:text-sm font-semibold uppercase tracking-wider">
-            Total Submissions
-          </h3>
-          <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {loading || !metrics ? "..." : metrics.totalSubmissions}
-          </p>
-        </div>
-      </div>
-
-      {/* Retained Submissions */}
-      <div className="group flex flex-col items-start p-4 sm:p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 cursor-default">
-        <div className="p-2.5 sm:p-3 bg-cyan-50 text-cyan-600 rounded-xl mb-3 sm:mb-4">
-          <FaDatabase className="text-2xl sm:text-3xl" />
-        </div>
-        <div className="space-y-0.5 sm:space-y-1">
-          <h3 className="text-slate-500 text-xs sm:text-sm font-semibold uppercase tracking-wider">
-            Retained Submissions
-          </h3>
-          <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight" title="Within the 13-month retention window">
-            {loading || !metrics ? "..." : metrics.retainedSubmissions}
-          </p>
-        </div>
-      </div>
-
-      {/* Submissions Today */}
-      <div className="group flex flex-col items-start p-4 sm:p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 cursor-default">
-        <div className="p-2.5 sm:p-3 bg-green-50 text-green-600 rounded-xl mb-3 sm:mb-4">
-          <FaCalendarDay className="text-2xl sm:text-3xl" />
-        </div>
-        <div className="space-y-0.5 sm:space-y-1">
-          <h3 className="text-slate-500 text-xs sm:text-sm font-semibold uppercase tracking-wider">
-            Submissions Today (Africa/Lagos)
-          </h3>
-          <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {loading || !metrics ? "..." : metrics.dailySubmissions}
-          </p>
-        </div>
-      </div>
-
-      {/* Follow-up Completion */}
-      <div className="group flex flex-col items-start p-4 sm:p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 cursor-default">
-        <div className="p-2.5 sm:p-3 bg-purple-50 text-purple-600 rounded-xl mb-3 sm:mb-4">
-          <FaUserCheck className="text-2xl sm:text-3xl" />
-        </div>
-        <div className="space-y-0.5 sm:space-y-1">
-          <h3 className="text-slate-500 text-xs sm:text-sm font-semibold uppercase tracking-wider">
-            Follow-up Completion
-          </h3>
-          <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {loading || !metrics ? "..." : `${metrics.followUpCompletion}%`}
-          </p>
-        </div>
-      </div>
-
-      {/* Top Discovery Channel */}
-      <div className="group flex flex-col items-start p-4 sm:p-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 cursor-default">
-        <div className="p-2.5 sm:p-3 bg-orange-50 text-orange-600 rounded-xl mb-3 sm:mb-4">
-          <FaShareNodes className="text-2xl sm:text-3xl" />
-        </div>
-        <div className="space-y-0.5 sm:space-y-1">
-          <h3 className="text-slate-500 text-xs sm:text-sm font-semibold uppercase tracking-wider">
-            Top Discovery Channel
-          </h3>
-          <div className="flex space-x-1.5 items-baseline">
-            <p className="text-slate-700 text-base sm:text-lg font-bold capitalize truncate max-w-[140px]" title={metrics?.topDiscoverySource}>
-              {loading || !metrics ? "..." : metrics.topDiscoverySource}
-            </p>
-            <p className="text-slate-900 text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {loading || !metrics ? "" : `${metrics.topDiscoveryShare}%`}
-            </p>
-          </div>
-        </div>
-      </div>
+      {cardConfigs.map(({ key, ...cardProps }) => (
+        <MetricCard key={key} {...cardProps} />
+      ))}
     </div>
   );
 };

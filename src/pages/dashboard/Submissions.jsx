@@ -15,11 +15,7 @@ import {
   FaTrashCan,
   FaCircleCheck,
   FaCircleExclamation,
-  FaRotate,
-  FaShieldHalved,
-  FaEnvelope,
-  FaPhone,
-  FaEye
+  FaRotate
 } from 'react-icons/fa6';
 
 const Submissions = () => {
@@ -416,9 +412,9 @@ const Submissions = () => {
             <thead>
               <tr className="bg-slate-50/70 border-b border-slate-100">
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Guest Name</th>
-                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Gender / DOB</th>
-                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Contact Info</th>
-                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Category / Occupation</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Gender</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Status</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Occupation</th>
                 <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Membership Interest</th>
                 {canViewAllSubmissions && (
                   <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Assigned To</th>
@@ -455,41 +451,21 @@ const Submissions = () => {
                     >
                       {/* Name & Avatar */}
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-full bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center font-bold text-xs group-hover:bg-orange-600 group-hover:text-white transition-all duration-300">
-                            {getInitials(submission?.fullName)}
-                          </div>
-                          <div>
                             <span className="font-bold text-slate-800 text-sm group-hover:text-orange-600 transition-colors block">
                               {submission?.fullName}
                             </span>
-                            <span className={`inline-block px-2 py-0.5 text-[9px] font-bold rounded-md border uppercase tracking-wider mt-0.5 ${getStatusBadge(submission?.status)}`}>
-                              {submission?.status}
-                            </span>
-                          </div>
-                        </div>
                       </td>
 
                       {/* Gender & DOB */}
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4">
-                        <div className="flex flex-col">
                           <span className="text-sm font-medium text-slate-700 capitalize">{submission?.gender || '---'}</span>
-                          <span className="text-xs text-slate-400 font-mono tracking-tighter">{submission?.dateOfBirth || "---"}</span>
-                        </div>
                       </td>
 
                       {/* Contact Info */}
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4">
-                        <div className="flex flex-col">
-                          <span className="text-sm font-medium text-slate-700 flex items-center gap-1">
-                            <FaPhone className="text-[10px] text-slate-400" />
-                            <span>{submission?.phoneNumber}</span>
-                          </span>
-                          <span className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                            <FaEnvelope className="text-[10px] text-slate-400" />
-                            <span>{submission?.email}</span>
-                          </span>
-                        </div>
+                        <span className={`inline-block px-2 py-0.5 text-[9px] font-bold rounded-md border uppercase tracking-wider mt-0.5 ${getStatusBadge(submission?.status)}`}>
+                              {submission?.status}
+                            </span>
                       </td>
 
                       {/* Category Details */}

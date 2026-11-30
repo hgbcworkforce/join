@@ -85,6 +85,7 @@ const aggregateMetrics = (rows, asOf) => {
 
   return {
     totalSubmissions: rows.length,
+    totalAccounts: store.users.length,
     retainedSubmissions: retainedRows.length,
     dailySubmissions: rows.filter((row) => {
       const createdAt = new Date(row.created_at).getTime();
@@ -659,6 +660,7 @@ test("pastors have oversight access while administrators retain account and expo
 
     assert.equal(response.status, 200);
     assert.equal(payload.data.totalSubmissions, 16);
+    assert.equal(payload.data.totalAccounts, store.users.length);
     assert.equal(payload.data.retainedSubmissions, 16);
     assert.equal(payload.data.dailySubmissions, 14);
     assert.equal(payload.data.followedUp, 8);
