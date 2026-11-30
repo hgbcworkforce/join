@@ -252,6 +252,42 @@ const Hero = () => {
                 </h2>
               </div>
 
+              <section
+                aria-labelledby="privacy-notice-title"
+                className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-700"
+              >
+                <h3 id="privacy-notice-title" className="font-bold text-slate-900">
+                  Privacy and data use
+                </h3>
+                <p className="mt-2">
+                  We use your information to follow up with you and assess our outreach, church growth, and retention.
+                  Student, professional, and demographic details support this work. Prayer requests are optional and
+                  used for pastoral care.
+                </p>
+                <p className="mt-2">
+                  Administrators and pastors can access all submissions. Team members can access only submissions
+                  assigned to them.
+                </p>
+                <p className="mt-2">
+                  We retain submissions and related follow-up notes for 13 months from submission, then delete them.
+                  We keep no backup copies or post-expiry statistics.
+                </p>
+                <p className="mt-2">
+                  We do not share your information with other organizations. Supabase and Render process it to host
+                  and operate this service.
+                </p>
+                <p className="mt-2">
+                  To request a correction or deletion, email{" "}
+                  <a
+                    className="font-semibold text-blue-800 underline"
+                    href="mailto:contacthgbc@gmail.com"
+                  >
+                    contacthgbc@gmail.com
+                  </a>
+                  .
+                </p>
+              </section>
+
               {/* Main Grid: Left column (Personal) & Right column (Occupational & Connection) */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
 
