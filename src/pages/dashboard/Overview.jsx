@@ -4,7 +4,6 @@ import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import MetricsCards from '../../components/dashboard/MetricsCards';
 import { useAuth } from '../../context/useAuth';
 import { USER_ROLE } from '../../../shared/userRoles.js';
-import { FaChevronRight } from 'react-icons/fa6';
 
 const Overview = () => {
   const { user } = useAuth();
@@ -16,7 +15,7 @@ const Overview = () => {
       setLoading(true);
       try {
         // Updated API call within useEffect
-        const res = await API.get('/first-timers?page=1&limit=7'); // Changed limit to 7
+        const res = await API.get('/first-timers?page=1&limit=5'); // Changed limit to 7
         setData(res.data.data);
       } catch (error) {
         console.error("Fetch failed", error);
@@ -86,9 +85,6 @@ const Overview = () => {
                   <tr key={item.id} className="hover:bg-slate-50/80 transition-colors group">
                     <td className="px-4 sm:px-6 py-3.5 sm:py-4">
                       <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs border border-indigo-100 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-300">
-                          {item.fullName.split(' ').map(n => n[0]).join('')}
-                        </div>
                         <span className="font-semibold text-slate-700 whitespace-nowrap text-sm">{item.fullName}</span>
                       </div>
                     </td>
