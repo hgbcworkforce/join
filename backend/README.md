@@ -15,7 +15,8 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 7. Before deploying the session-revocation update, run `migrations/20261129_add_session_version.sql` in the Supabase SQL Editor.
 8. Before deploying the database-access update, run `migrations/20261129_lock_down_supabase_rls.sql`.
 9. Before deploying the dashboard-metrics update, run `migrations/20261130_add_dashboard_metrics.sql`.
-10. In **Project Settings** > **API**:
+10. Before deploying the privacy-retention update, run `migrations/20261130_add_first_timer_retention.sql`. This enables `pg_cron` and schedules an hourly deletion of submissions older than 13 months; related follow-up notes are deleted by the foreign-key cascade.
+11. In **Project Settings** > **API**:
    - Copy your **Project URL** (`SUPABASE_URL`)
    - Copy your **service_role** secret (`SUPABASE_SERVICE_ROLE_KEY`)
    - Keep the service-role secret private; it bypasses database row-level security.
@@ -109,7 +110,42 @@ The query should return no rows. Then use only the public anon key from a non-pr
 
 ### Dashboard metrics
 
-The dashboard metrics endpoint aggregates totals, follow-up counts, and discovery sources in PostgreSQL, avoiding the submissions endpoint's page size and REST row limit. The daily count uses the `Africa/Lagos` calendar day, from local midnight up to (but excluding) the following local midnight. Apply `migrations/20261130_add_dashboard_metrics.sql` to existing databases before deploying the backend. If the endpoint is unavailable, the dashboard displays an explicit unavailable state instead of presenting partial totals.
+The dashboard metrics endpoint aggregates totals, follow-up counts, and discovery sources in PostgreSQL, avoiding the submissions endpoint's page size and REST row limit. The daily count uses the `Africa/Lagos` calendar day, from local midnight up to (but excluding) the following local midnight. Because the retention job deletes records after 13 months, these metrics only reflect records still within that retention period. Apply `migrations/20261130_add_dashboard_metrics.sql` to existing databases before deploying the backend. If the endpoint is unavailable, the dashboard displays an explicit unavailable state instead of presenting partial totals.
+
+### Privacy, data use, and retention
+
+The intake information is used for individual guest follow-up and analysis of outreach, church growth, and retention. Prayer requests are optional and used for pastoral care. Administrators and pastors can access all submissions; team members can access only submissions assigned to them. Data is not shared with other organizations; Supabase and Render process it to provide the hosted service.
+
+| Data | Purpose | Retention |
+| --- | --- | --- |
+| Name, phone, email, residence, preferred contact method, and contact time | Guest follow-up | 13 months from submission |
+| Gender, date of birth, current status, student/professional details, and other-status details | Outreach and church growth/retention analysis and follow-up context | 13 months from submission |
+| Discovery source, membership interest, and experience feedback | Outreach, growth, and retention analysis | 13 months from submission |
+| Optional prayer requests | Pastoral care | 13 months from submission |
+| Follow-up status, assignment, and interaction notes | Staff follow-up workflow | 13 months from submission |
+| Submission identifiers and timestamps | Record management, follow-up, and enforcing the retention cutoff | 13 months from submission |
+
+An hourly `pg_cron` job permanently deletes submissions once they are at least 13 months old. The database foreign key cascades deletion to associated follow-up notes. No backups or post-expiry statistics are retained, so dashboard totals and analysis cover only records still within the retention period. Correction or deletion requests can be sent to [contacthgbc@gmail.com](mailto:contacthgbc@gmail.com).
+
+Verify the scheduled job and its recent status without querying guest records:
+
+```sql
+SELECT jobid, jobname, schedule, active
+FROM cron.job
+WHERE jobname = 'delete-expired-first-timer-data';
+
+SELECT status, start_time, end_time, return_message
+FROM cron.job_run_details
+WHERE jobid = (
+    SELECT jobid
+    FROM cron.job
+    WHERE jobname = 'delete-expired-first-timer-data'
+)
+ORDER BY start_time DESC
+LIMIT 10;
+```
+
+Downloaded CSV exports must also be handled under the same 13-month limit and not kept as separate backups.
 
 ---
 

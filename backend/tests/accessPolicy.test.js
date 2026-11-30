@@ -266,10 +266,16 @@ test("public signup is closed and intake cannot assign or pre-mark submissions",
       body: {
         fullName: "Guest",
         email: "guest@example.org",
-        phoneNumber: "789",
+        phoneNumber: "08000000000",
         gender: "male",
+        dateOfBirth: "2000-01-01",
         residenceAddress: "Somewhere",
         status: "student",
+        studentInstitution: "Example University",
+        studentFaculty: "Science",
+        studentDepartment: "Biology",
+        studentLevel: "300",
+        howDidYouHear: "friend",
         followUpStatus: "contacted",
         assignedTo: teamMemberId,
       },
@@ -279,6 +285,7 @@ test("public signup is closed and intake cannot assign or pre-mark submissions",
     assert.equal(response.status, 201);
     assert.equal(payload.data.followUpStatus, "pending");
     assert.equal(payload.data.assignedTo, null);
+    assert.equal(payload.data.prayerRequests, null);
   });
 
   await t.test("intake rejects missing required fields without inserting a submission", async () => {
@@ -286,6 +293,30 @@ test("public signup is closed and intake cannot assign or pre-mark submissions",
     const response = await request("/first-timers", {
       method: "POST",
       body: { fullName: "Incomplete Guest", phoneNumber: "789" },
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(store.first_timers.length, countBefore);
+  });
+
+  await t.test("intake rejects incomplete student details without inserting a submission", async () => {
+    const countBefore = store.first_timers.length;
+    const response = await request("/first-timers", {
+      method: "POST",
+      body: {
+        fullName: "Student Guest",
+        email: "student@example.org",
+        phoneNumber: "08000000000",
+        gender: "female",
+        dateOfBirth: "2000-01-01",
+        residenceAddress: "Somewhere",
+        status: "student",
+        studentInstitution: "Example University",
+        studentFaculty: "Science",
+        studentDepartment: "",
+        studentLevel: "300",
+        howDidYouHear: "friend",
+      },
     });
 
     assert.equal(response.status, 400);

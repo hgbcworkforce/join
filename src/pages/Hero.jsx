@@ -243,7 +243,7 @@ const Hero = () => {
         </section>
 
         {/* Card Form Container */}
-        <div className="max-w-6xl mx-auto -mt-10 sm:-mt-16 lg:-mt-20 relative z-20 px-3 sm:px-6 pb-16 sm:pb-20">
+        <div className="max-w-6xl mx-auto -mt-10 sm:-mt-16 lg:-mt-20 relative z-20 px-3 sm:px-6 pb-16 sm:pb-20 space-y-6">
           <div className="bg-white rounded-2xl sm:rounded-3xl shadow-lg overflow-hidden border border-gray-100">
             <form onSubmit={handleSubmit} className="p-4 sm:p-8 md:p-12 space-y-6 sm:space-y-8">
               <div className="flex justify-between items-center border-b border-gray-100 pb-4 sm:pb-5 mb-4 sm:mb-8">
@@ -651,6 +651,40 @@ const Hero = () => {
               )}
             </form>
           </div>
+          {/* Privacy Notice */}
+          <section
+  aria-labelledby="privacy-notice-title"
+  className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-700"
+>
+  <h3 id="privacy-notice-title" className="font-bold text-slate-900 text-[14px] md:text-[16px]">
+    Privacy and data use
+  </h3>
+  <ul className="mt-2 list-disc space-y-2 pl-5">
+    <li>
+      We use your information to follow up with you and assess our outreach, church growth, and retention.
+      Student, professional, and demographic details support this work. Prayer requests are optional and
+      used for pastoral care.
+    </li>
+    <li>
+      We retain submissions and related follow-up notes for 13 months from submission, then delete them.
+      We keep no backup copies or post-expiry statistics.
+    </li>
+    <li>
+      We do not share your information with other organizations.
+    </li>
+    <li>
+      To request a correction or deletion, email{" "}
+      <a
+        className="font-semibold text-blue-800 underline"
+        href="mailto:contacthgbc@gmail.com"
+      >
+        contacthgbc@gmail.com
+      </a>
+      .
+    </li>
+  </ul>
+</section>
+
         </div>
       </main>
       <Footer />

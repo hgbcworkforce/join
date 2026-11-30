@@ -86,7 +86,7 @@ const Overview = () => {
                   <tr key={item.id} className="hover:bg-slate-50/80 transition-colors group">
                     <td className="px-4 sm:px-6 py-3.5 sm:py-4">
                       <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs border border-indigo-100 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-300">
+                        <div className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs border border-indigo-100 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-300">
                           {item.fullName.split(' ').map(n => n[0]).join('')}
                         </div>
                         <span className="font-semibold text-slate-700 whitespace-nowrap text-sm">{item.fullName}</span>

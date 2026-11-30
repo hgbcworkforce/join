@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import Hero from '../Hero';
@@ -57,6 +57,19 @@ describe('first-timer submission form', () => {
 
     expect(await screen.findByText('Full name is required')).toBeInTheDocument();
     expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('displays the privacy notice and keeps prayer requests optional', () => {
+    const { container } = renderHero();
+    const privacyNotice = screen.getByRole('region', { name: 'Privacy and data use' });
+    const prayerRequest = container.querySelector('[name="prayerRequests"]');
+
+    expect(privacyNotice).toHaveTextContent('13 months');
+    expect(within(privacyNotice).getByRole('link', { name: 'contacthgbc@gmail.com' })).toHaveAttribute(
+      'href',
+      'mailto:contacthgbc@gmail.com'
+    );
+    expect(prayerRequest).not.toHaveAttribute('required');
   });
 
   it('shows success after submission and resets the form', async () => {
