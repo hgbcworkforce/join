@@ -9,7 +9,7 @@ import {
   FaChurch
 } from "react-icons/fa6";
 import Logo from '../assets/logo.png';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 const Sidebar = ({ isExpanded, setIsExpanded, isMobileOpen, setIsMobileOpen }) => {
   const navigate = useNavigate();

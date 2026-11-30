@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { X, Menu, ExternalLink } from "lucide-react";
 import logo from "../assets/logo.png";
-import { Link, useLocation } from "react-router-dom";
 
 const Navbar = () => {
 

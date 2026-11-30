@@ -129,8 +129,9 @@ const makeQuery = (table) => {
         return { data: single ? selected[0] || null : selected, error: null, count: selected.length };
       }
       if (action === "delete") {
+        const deleted = selected.map((row) => ({ ...row }));
         store[table] = rows.filter((row) => !selected.includes(row));
-        return { data: null, error: null, count: selected.length };
+        return { data: single ? deleted[0] || null : deleted, error: null, count: selected.length };
       }
 
       if (head) {
@@ -223,6 +224,17 @@ test("public signup is closed and intake cannot assign or pre-mark submissions",
     assert.equal(response.status, 201);
     assert.equal(payload.data.followUpStatus, "pending");
     assert.equal(payload.data.assignedTo, null);
+  });
+
+  await t.test("intake rejects missing required fields without inserting a submission", async () => {
+    const countBefore = store.first_timers.length;
+    const response = await request("/first-timers", {
+      method: "POST",
+      body: { fullName: "Incomplete Guest", phoneNumber: "789" },
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(store.first_timers.length, countBefore);
   });
 });
 
@@ -318,10 +330,25 @@ test("pastors have oversight access while administrators retain account and expo
     assert.equal(assignmentResponse.status, 200);
   });
 
+  await t.test("metrics return counts based on all submissions", async () => {
+    const response = await request("/metrics", { id: adminId });
+    const payload = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(payload.data.totalSubmissions, 3);
+    assert.equal(payload.data.followedUp, 2);
+    assert.equal(payload.data.topDiscoverySource, "Not Specified");
+    assert.equal(payload.data.topDiscoveryCount, 3);
+  });
+
   await t.test("administrators can export submissions", async () => {
     const response = await request("/first-timers/export", { id: adminId });
+    const csv = await response.text();
+
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type"), /text\/csv/);
+    assert.match(csv, /Full Name/);
+    assert.match(csv, /Assigned Guest/);
   });
 
   await t.test("admins can provision accounts and deactivate them immediately", async () => {
@@ -452,4 +479,19 @@ test("password changes and role changes invalidate prior sessions", async (t) =>
     });
     assert.equal(metricsResponse.status, 200);
   });
+});
+
+test("administrators can delete submissions and missing submissions return 404", async () => {
+  const response = await request(`/first-timers/${unassignedSubmissionId}`, {
+    id: adminId,
+    method: "DELETE",
+  });
+
+  assert.equal(response.status, 200);
+
+  const missingResponse = await request(`/first-timers/${unassignedSubmissionId}`, {
+    id: adminId,
+    method: "DELETE",
+  });
+  assert.equal(missingResponse.status, 404);
 });

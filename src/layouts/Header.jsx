@@ -12,9 +12,9 @@ import {
   FaCalendarDays,
   FaChevronDown
 } from 'react-icons/fa6';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
-const Header = ({ isExpanded, setIsExpanded, isMobileOpen, setIsMobileOpen }) => {
+const Header = ({ isMobileOpen, setIsMobileOpen }) => {
   const { user, loading, logout, refreshUser } = useAuth();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
