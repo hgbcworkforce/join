@@ -6,21 +6,54 @@ Production-ready Node.js (Express) & Supabase (PostgreSQL) backend API for the H
 
 ## 1. Supabase Database Setup
 
-1. Log into your [Supabase Dashboard](https://supabase.com).
-2. Create a new project (e.g. `hgbc-firsttimers`).
-3. In the left navigation, go to the **SQL Editor**.
-4. Open or copy the contents of `schema.sql` from this directory.
-5. Click **Run** to execute the script.
-6. For an existing database, run `migrations/20261128_add_membership_interest.sql` in the Supabase SQL Editor to add the optional membership-interest field without changing existing submissions.
-7. Before deploying the session-revocation update, run `migrations/20261129_add_session_version.sql` in the Supabase SQL Editor.
-8. Before deploying the database-access update, run `migrations/20261129_lock_down_supabase_rls.sql`.
-9. Before deploying the dashboard-metrics update, run `migrations/20261130_add_dashboard_metrics.sql`.
-10. Before deploying the privacy-retention update, run `migrations/20261130_add_first_timer_retention.sql`. This enables `pg_cron` and schedules an hourly deletion of submissions older than 13 months; related follow-up notes are deleted by the foreign-key cascade.
-11. Before deploying follow-up interaction history, run `migrations/20261130_add_follow_up_note_outcomes.sql` to add the outcome field and chronological lookup index.
-12. In **Project Settings** > **API**:
+Database changes are managed with the Supabase CLI. Migration files are in `../supabase/migrations/`; do not apply or maintain parallel SQL in `backend/migrations/`.
+
+For a new local database:
+
+```bash
+npm run db:start
+npm run db:reset
+npm run db:status
+npm run db:test
+```
+
+For a hosted project:
+
+1. Link the project from the repository root:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   ```
+2. Inspect migration status and preview changes:
+   ```bash
+   npx supabase migration list --remote
+   npx supabase db push --dry-run --remote
+   ```
+3. Apply only a reviewed migration set:
+   ```bash
+   npx supabase db push --remote
+   ```
+4. In **Project Settings** > **API**:
    - Copy your **Project URL** (`SUPABASE_URL`)
    - Copy your **service_role** secret (`SUPABASE_SERVICE_ROLE_KEY`)
    - Keep the service-role secret private; it bypasses database row-level security.
+
+### Existing projects with manual schema changes
+
+This repository previously used manually applied SQL files and a live migration history may not exist. Do not run the baseline migration over live data without reconciliation.
+
+Before adopting the migration chain:
+
+1. Dump only schema metadata or use Supabase Studio to inventory the existing tables, types, constraints, indexes, triggers, functions, RLS policies, grants, and `cron.job` entries.
+2. Compare the inventory with `schema.sql` and `../supabase/migrations/`.
+3. For changes already verified in production, repair only the matching migration-history rows as applied:
+   ```bash
+   npx supabase migration repair --status applied --remote <migration-version>
+   ```
+4. For missing verified changes, add or apply a forward migration; never edit an applied migration or use repair to conceal missing schema objects.
+5. Re-run `migration list --remote` and verify the live catalog, RLS policies, retention job, and dashboard function before deployment.
+
+No project backups are retained by the application. Migration rollback is therefore a forward schema repair, not a data recovery mechanism.
 
 The schema enables RLS on submissions, users, and follow-up notes without granting anonymous or authenticated table access. Public intake is submitted to the backend API, which validates the request and writes using the service-role key. Do not add a direct anonymous insert policy.
 
@@ -48,7 +81,6 @@ Use Node.js 22 or newer, as required by the Supabase client runtime.
    SUPABASE_URL=https://your-project.supabase.co
    SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
    JWT_SECRET=<output of openssl rand -base64 48>
-   CORS_ORIGIN=http://localhost:5173,https://join.hgbcinfluencers.org
    ```
 5. Start the server in watch mode:
    ```bash
@@ -77,7 +109,6 @@ Use Node.js 22 or newer, as required by the Supabase client runtime.
    - `SUPABASE_URL`: (Your Supabase Project URL)
    - `SUPABASE_SERVICE_ROLE_KEY`: (Your Supabase Service Role Key)
    - `JWT_SECRET`: a unique value generated with `openssl rand -base64 48` (at least 32 bytes)
-   - `CORS_ORIGIN`: `https://join.hgbcinfluencers.org,http://localhost:5173`
    - `NODE_ENV`: `production`
 6. Click **Create Web Service**.
 7. Once deployed, copy your Render URL (e.g., `https://hgbc-firsttimer-api.onrender.com/api`) and set it as `VITE_API_BASE_URL` in your frontend!
@@ -87,7 +118,7 @@ Use Node.js 22 or newer, as required by the Supabase client runtime.
 The backend refuses to start if `JWT_SECRET` is missing or shorter than 32 bytes. Generate a different secret for each environment and store it only in that environment's secret configuration; never commit it.
 
 For the T2 deployment:
-1. Apply `migrations/20261129_add_session_version.sql`.
+1. Apply `../supabase/migrations/20261129000000_add_session_version.sql`.
 2. Set a newly generated `JWT_SECRET` in the production environment.
 3. Deploy the updated backend and confirm it starts successfully.
 4. Require users to sign in again. Rotating the secret invalidates all existing access tokens.
@@ -111,7 +142,7 @@ The query should return no rows. Then use only the public anon key from a non-pr
 
 ### Dashboard metrics
 
-The dashboard metrics endpoint aggregates totals, follow-up counts, and discovery sources in PostgreSQL, avoiding the submissions endpoint's page size and REST row limit. The daily count uses the `Africa/Lagos` calendar day, from local midnight up to (but excluding) the following local midnight. Because the retention job deletes records after 13 months, these metrics only reflect records still within that retention period. Apply `migrations/20261130_add_dashboard_metrics.sql` to existing databases before deploying the backend. If the endpoint is unavailable, the dashboard displays an explicit unavailable state instead of presenting partial totals.
+The dashboard metrics endpoint aggregates totals, follow-up counts, and discovery sources in PostgreSQL, avoiding the submissions endpoint's page size and REST row limit. The daily count uses the `Africa/Lagos` calendar day, from local midnight up to (but excluding) the following local midnight. Because the retention job deletes records after 13 months, these metrics only reflect records still within that retention period. Apply `../supabase/migrations/20261130000000_add_dashboard_metrics.sql` to existing databases before deploying the backend. If the endpoint is unavailable, the dashboard displays an explicit unavailable state instead of presenting partial totals.
 
 ### Privacy, data use, and retention
 
@@ -162,6 +193,8 @@ Public account signup is disabled. Administrators provision staff accounts throu
 ### Protected Endpoints (Requires `Authorization: Bearer <token>`)
 - `GET /api/first-timers` — Get paginated submissions (`?page=1&limit=10&search=john`)
 - `GET /api/first-timers/:id` — Get single first-timer details with notes
+- `GET /api/first-timers/:id/follow-up-notes` — Get chronological interaction history
+- `POST /api/first-timers/:id/follow-up-notes` — Record a follow-up interaction
 - `PATCH /api/first-timers/:id` — Update status / assigned team member
 - `DELETE /api/first-timers/:id` — Delete a first-timer submission (admin only)
 - `GET /api/first-timers/export` — Download submissions as CSV
