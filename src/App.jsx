@@ -19,6 +19,7 @@ import ScrollToTop from './components/ScrollToTop'
 
 
 import { useAuth } from './context/useAuth';
+import { USER_ROLE } from '../shared/userRoles.js';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { loading, user } = useAuth();
@@ -68,7 +69,7 @@ function App() {
           <Route index element={<Overview />} />
           <Route path="submissions" element={<Submissions />} />
           <Route path="team-members" element={
-            <ProtectedRoute allowedRoles={['admin', 'pastor']}>
+            <ProtectedRoute allowedRoles={[USER_ROLE.ADMIN, USER_ROLE.PASTOR]}>
               <TeamMembers />
             </ProtectedRoute>
           } />

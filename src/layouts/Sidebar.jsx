@@ -10,6 +10,7 @@ import {
 } from "react-icons/fa6";
 import Logo from '../assets/logo.png';
 import { useAuth } from '../context/useAuth';
+import { USER_ROLE } from '../../shared/userRoles.js';
 
 const Sidebar = ({ isExpanded, setIsExpanded, isMobileOpen, setIsMobileOpen }) => {
   const navigate = useNavigate();
@@ -40,7 +41,7 @@ const Sidebar = ({ isExpanded, setIsExpanded, isMobileOpen, setIsMobileOpen }) =
   const navItems = [
     { path: '/dashboard', label: 'Overview', icon: <FaChartBar /> },
     { path: '/dashboard/submissions', label: 'Submissions', icon: <FaUserGroup /> },
-    ...(['admin', 'pastor'].includes(user?.role?.toLowerCase())
+    ...([USER_ROLE.ADMIN, USER_ROLE.PASTOR].includes(user?.role?.toLowerCase())
       ? [{ path: '/dashboard/team-members', label: 'Team Members', icon: <FaUserGear /> }]
       : []),
   ];

@@ -1,5 +1,6 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 import API from '../api/axios';
+import { USER_ROLE } from '../../shared/userRoles.js';
 
 const AuthContext = createContext(null);
 
@@ -21,7 +22,7 @@ export const AuthProvider = ({ children }) => {
       id: rawUser.id || rawUser._id,
       fullName: rawUser.fullName || rawUser.full_name || rawUser.name || 'Team Member',
       email: rawUser.email || '',
-      role: rawUser.role || 'team_member',
+      role: rawUser.role || USER_ROLE.TEAM_MEMBER,
       createdAt: rawUser.createdAt || rawUser.created_at || null,
     };
   };

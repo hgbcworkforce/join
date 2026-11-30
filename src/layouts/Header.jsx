@@ -13,6 +13,7 @@ import {
   FaChevronDown
 } from 'react-icons/fa6';
 import { useAuth } from '../context/useAuth';
+import { USER_ROLE } from '../../shared/userRoles.js';
 
 const Header = ({ isMobileOpen, setIsMobileOpen }) => {
   const { user, loading, logout, refreshUser } = useAuth();
@@ -62,10 +63,11 @@ const Header = ({ isMobileOpen, setIsMobileOpen }) => {
 
   const formatRole = (role) => {
     if (!role) return 'Team Member';
-    const clean = role.toLowerCase().replace(/_/g, ' ');
-    if (clean === 'super admin') return 'Super Admin';
-    if (clean === 'admin') return 'Administrator';
-    if (clean === 'team member') return 'Team Member';
+    const normalizedRole = role.toLowerCase();
+    const clean = normalizedRole.replace(/_/g, ' ');
+    if (normalizedRole === USER_ROLE.ADMIN) return 'Administrator';
+    if (normalizedRole === USER_ROLE.TEAM_MEMBER) return 'Team Member';
+    if (normalizedRole === USER_ROLE.PASTOR) return 'Pastor';
     return clean.charAt(0).toUpperCase() + clean.slice(1);
   };
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import API from '../../api/axios';
 import { useAuth } from '../../context/useAuth';
+import { USER_ROLE } from '../../../shared/userRoles.js';
 import {
   FaUser,
   FaEnvelope,
@@ -62,20 +63,19 @@ const Profile = () => {
   // Formatter Helpers
   const formatRole = (role) => {
     if (!role) return 'Team Member';
-    const clean = role.toLowerCase().replace(/_/g, ' ');
-    if (clean === 'super admin') return 'Super Admin';
-    if (clean === 'admin') return 'Administrator';
-    if (clean === 'pastor') return 'Pastor / Minister';
-    if (clean === 'team member') return 'Team Member';
+    const normalizedRole = role.toLowerCase();
+    const clean = normalizedRole.replace(/_/g, ' ');
+    if (normalizedRole === USER_ROLE.ADMIN) return 'Administrator';
+    if (normalizedRole === USER_ROLE.PASTOR) return 'Pastor / Minister';
+    if (normalizedRole === USER_ROLE.TEAM_MEMBER) return 'Team Member';
     return clean.charAt(0).toUpperCase() + clean.slice(1);
   };
 
   const getRoleBadgeStyle = (role) => {
     switch (role?.toLowerCase()) {
-      case 'super_admin':
-      case 'admin':
+      case USER_ROLE.ADMIN:
         return 'bg-purple-100 text-purple-700 border-purple-200';
-      case 'pastor':
+      case USER_ROLE.PASTOR:
         return 'bg-emerald-100 text-emerald-700 border-emerald-200';
       default:
         return 'bg-orange-100 text-orange-700 border-orange-200';
@@ -452,7 +452,7 @@ const Profile = () => {
                 <span>Browse full team workforce directory</span>
               </div>
 
-              {user?.role === 'admin' || user?.role === 'super_admin' ? (
+              {user?.role === USER_ROLE.ADMIN ? (
                 <>
                   <div className="flex items-start gap-2.5 text-xs text-purple-700 font-semibold">
                     <FaCircleCheck className="text-purple-600 mt-0.5 shrink-0" />

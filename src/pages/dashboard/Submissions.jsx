@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import API from '../../api/axios';
 import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import { useAuth } from '../../context/useAuth';
+import { USER_ROLE } from '../../../shared/userRoles.js';
 import SubmissionModal from '../../components/dashboard/SubmissionModal';
 import { 
   FaChevronLeft, 
@@ -56,9 +57,9 @@ const Submissions = () => {
   };
 
   const userRole = user?.role?.toLowerCase();
-  const isAdmin = userRole === 'admin';
-  const canViewAllSubmissions = isAdmin || userRole === 'pastor';
-  const canUpdateFollowUp = ['admin', 'pastor', 'team_member'].includes(userRole);
+  const isAdmin = userRole === USER_ROLE.ADMIN;
+  const canViewAllSubmissions = isAdmin || userRole === USER_ROLE.PASTOR;
+  const canUpdateFollowUp = [USER_ROLE.ADMIN, USER_ROLE.PASTOR, USER_ROLE.TEAM_MEMBER].includes(userRole);
 
   const nPages = Math.ceil(totalRecords / recordsPerPage);
 
@@ -125,7 +126,7 @@ const Submissions = () => {
     API.get('/users')
       .then((res) => {
         if (active) {
-          setAssignableMembers((res.data?.data || []).filter((member) => member.role === 'team_member'));
+          setAssignableMembers((res.data?.data || []).filter((member) => member.role === USER_ROLE.TEAM_MEMBER));
         }
       })
       .catch((error) => {
@@ -455,7 +456,7 @@ const Submissions = () => {
                       {/* Name & Avatar */}
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center font-bold text-xs group-hover:bg-orange-600 group-hover:text-white transition-all duration-300">
+                          <div className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-full bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center font-bold text-xs group-hover:bg-orange-600 group-hover:text-white transition-all duration-300">
                             {getInitials(submission?.fullName)}
                           </div>
                           <div>
