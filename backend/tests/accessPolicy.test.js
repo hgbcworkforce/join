@@ -241,6 +241,36 @@ before(async () => {
   originalRpc = supabase.rpc;
   supabase.from = (table) => makeQuery(table);
   supabase.rpc = (functionName, parameters) => {
+    if (functionName === "mark_first_timer_followed_with_interaction") {
+      const submission = store.first_timers.find((row) => (
+        row.id === parameters.p_first_timer_id &&
+        row.assigned_to === parameters.p_user_id
+      ));
+      const user = store.users.find((row) => (
+        row.id === parameters.p_user_id &&
+        row.role === "team_member" &&
+        row.is_active
+      ));
+      if (!submission || !user) return Promise.resolve({ data: null, error: null });
+
+      submission.follow_up_status = parameters.p_follow_up_status;
+      submission.updated_at = new Date().toISOString();
+      const interaction = {
+        id: `status-interaction-${store.follow_up_notes.length}`,
+        first_timer_id: submission.id,
+        user_id: user.id,
+        note: parameters.p_note,
+        contact_method: parameters.p_contact_method,
+        outcome: parameters.p_outcome,
+        created_at: new Date().toISOString(),
+      };
+      store.follow_up_notes.push(interaction);
+      return Promise.resolve({
+        data: { submission: { ...submission }, interaction },
+        error: null,
+      });
+    }
+
     assert.equal(functionName, "get_dashboard_analytics_with_trend");
     metricsRpcParameters = parameters;
     return Promise.resolve({
@@ -505,19 +535,68 @@ test("team members are limited to assigned submissions and follow-up status chan
   });
 
   await t.test("assigned follow-up status can be updated, but assignment cannot", async () => {
-    const updateResponse = await request(`/first-timers/${assignedSubmissionId}`, {
-      id: teamMemberId,
-      method: "PATCH",
-      body: { followUpStatus: "contacted" },
-    });
-    assert.equal(updateResponse.status, 200);
+    const submission = store.first_timers.find(({ id }) => id === assignedSubmissionId);
+    const originalStatus = submission.follow_up_status;
+    const originalNotes = [...store.follow_up_notes];
 
-    const assignmentResponse = await request(`/first-timers/${assignedSubmissionId}`, {
-      id: teamMemberId,
-      method: "PATCH",
-      body: { assignedTo: pastorId },
-    });
-    assert.equal(assignmentResponse.status, 403);
+    try {
+      const missingDetailsResponse = await request(`/first-timers/${assignedSubmissionId}`, {
+        id: teamMemberId,
+        method: "PATCH",
+        body: { followUpStatus: "contacted" },
+      });
+      assert.equal(missingDetailsResponse.status, 400);
+      assert.equal(submission.follow_up_status, originalStatus);
+
+      const integratedWithoutDetailsResponse = await request(`/first-timers/${assignedSubmissionId}`, {
+        id: teamMemberId,
+        method: "PATCH",
+        body: { followUpStatus: "integrated" },
+      });
+      assert.equal(integratedWithoutDetailsResponse.status, 400);
+      assert.equal(submission.follow_up_status, originalStatus);
+
+      const invalidDetailsResponse = await request(`/first-timers/${assignedSubmissionId}`, {
+        id: teamMemberId,
+        method: "PATCH",
+        body: {
+          followUpStatus: "contacted",
+          followUpInteraction: { note: "   ", contactMethod: "phone", outcome: "reached" },
+        },
+      });
+      assert.equal(invalidDetailsResponse.status, 400);
+      assert.equal(store.follow_up_notes.length, originalNotes.length);
+
+      const updateResponse = await request(`/first-timers/${assignedSubmissionId}`, {
+        id: teamMemberId,
+        method: "PATCH",
+        body: {
+          followUpStatus: "contacted",
+          followUpInteraction: {
+            note: "Called and invited Amina to the newcomers gathering.",
+            contactMethod: "phone",
+            outcome: "reached",
+          },
+        },
+      });
+      const updatePayload = await updateResponse.json();
+      assert.equal(updateResponse.status, 200);
+      assert.equal(updatePayload.data.followUpStatus, "contacted");
+      assert.equal(updatePayload.interaction.note, "Called and invited Amina to the newcomers gathering.");
+      assert.equal(updatePayload.interaction.author.fullName, "Team Member");
+      assert.equal(store.follow_up_notes.length, originalNotes.length + 1);
+      assert.equal(store.follow_up_notes.at(-1).user_id, teamMemberId);
+
+      const assignmentResponse = await request(`/first-timers/${assignedSubmissionId}`, {
+        id: teamMemberId,
+        method: "PATCH",
+        body: { assignedTo: pastorId },
+      });
+      assert.equal(assignmentResponse.status, 403);
+    } finally {
+      submission.follow_up_status = originalStatus;
+      store.follow_up_notes.splice(0, store.follow_up_notes.length, ...originalNotes);
+    }
   });
 });
 
