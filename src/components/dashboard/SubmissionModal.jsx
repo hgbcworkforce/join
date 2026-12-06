@@ -34,7 +34,32 @@ const outcomeLabels = {
     other: 'Other',
 };
 
-const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFollowed, onDelete }) => {
+const engagementEventLabels = {
+    return_visit: 'Returned for another service',
+    connected_with_team: 'Connected with a follow-up team',
+    formal_member: 'Formal member',
+};
+
+const toLocalDateTimeInput = (date) => {
+    const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return localDate.toISOString().slice(0, 16);
+};
+
+const engagementEventTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Lagos',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+});
+
+const SubmissionModal = ({
+    data,
+    onClose,
+    isAdmin,
+    canUpdateFollowUp,
+    canConfirmFormalMembership,
+    onToggleFollowed,
+    onDelete,
+}) => {
     const [copiedField, setCopiedField] = useState("");
     const [updatingStatus, setUpdatingStatus] = useState(false);
     const [followUpNotes, setFollowUpNotes] = useState([]);
@@ -44,6 +69,12 @@ const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFo
     const [contactMethod, setContactMethod] = useState("phone");
     const [outcome, setOutcome] = useState("reached");
     const [savingNote, setSavingNote] = useState(false);
+    const [engagementEvents, setEngagementEvents] = useState([]);
+    const [engagementEventsLoading, setEngagementEventsLoading] = useState(true);
+    const [engagementEventsError, setEngagementEventsError] = useState("");
+    const [engagementEventType, setEngagementEventType] = useState("return_visit");
+    const [engagementOccurredAt, setEngagementOccurredAt] = useState(() => toLocalDateTimeInput(new Date()));
+    const [savingEngagementEvent, setSavingEngagementEvent] = useState(false);
 
     useEffect(() => {
         if (!data?.id) return undefined;
@@ -67,6 +98,46 @@ const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFo
             })
             .finally(() => {
                 if (active) setNotesLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [data?.id]);
+
+    useEffect(() => {
+        if (!data?.id) return undefined;
+
+        let active = true;
+        setEngagementEvents([]);
+        setEngagementEventsError("");
+        setEngagementEventsLoading(true);
+
+        API.get(`/first-timers/${data.id}/engagement-events`)
+            .then((response) => {
+                const events = response.data?.data;
+                if (
+                    !Array.isArray(events) ||
+                    !events.every((event) => (
+                        event &&
+                        typeof event.id === 'string' &&
+                        Object.hasOwn(engagementEventLabels, event.eventType) &&
+                        typeof event.occurredAt === 'string'
+                    ))
+                ) {
+                    throw new Error('Engagement history could not be loaded.');
+                }
+                if (active) setEngagementEvents(events);
+            })
+            .catch((error) => {
+                if (active) {
+                    setEngagementEventsError(
+                        error.response?.data?.message || error.message || 'Failed to load engagement history.'
+                    );
+                }
+            })
+            .finally(() => {
+                if (active) setEngagementEventsLoading(false);
             });
 
         return () => {
@@ -117,6 +188,47 @@ const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFo
             setNotesError(error.response?.data?.message || error.message || 'Failed to save follow-up interaction.');
         } finally {
             setSavingNote(false);
+        }
+    };
+
+    const handleEngagementEventSubmit = async (event) => {
+        event.preventDefault();
+        if (savingEngagementEvent) return;
+
+        const occurredAt = new Date(engagementOccurredAt);
+        if (Number.isNaN(occurredAt.getTime())) {
+            setEngagementEventsError('Enter a valid event date and time.');
+            return;
+        }
+
+        setSavingEngagementEvent(true);
+        setEngagementEventsError("");
+        try {
+            const response = await API.post(`/first-timers/${data.id}/engagement-events`, {
+                eventType: engagementEventType,
+                occurredAt: occurredAt.toISOString(),
+            });
+            const createdEvent = response.data?.data;
+            if (
+                !createdEvent ||
+                typeof createdEvent.id !== 'string' ||
+                !Object.hasOwn(engagementEventLabels, createdEvent.eventType) ||
+                typeof createdEvent.occurredAt !== 'string'
+            ) {
+                throw new Error('Engagement event could not be saved.');
+            }
+
+            setEngagementEvents((previous) => [...previous, createdEvent].sort(
+                (left, right) => left.occurredAt.localeCompare(right.occurredAt) ||
+                    left.id.localeCompare(right.id)
+            ));
+            setEngagementOccurredAt(toLocalDateTimeInput(new Date()));
+        } catch (error) {
+            setEngagementEventsError(
+                error.response?.data?.message || error.message || 'Failed to save engagement event.'
+            );
+        } finally {
+            setSavingEngagementEvent(false);
         }
     };
 
@@ -267,6 +379,95 @@ const SubmissionModal = ({ data, onClose, isAdmin, canUpdateFollowUp, onToggleFo
                             </div>
                         </section>
                     </div>
+
+                    <section className="space-y-4" aria-labelledby="engagement-history-heading">
+                        <div>
+                            <h2 id="engagement-history-heading" className="text-[11px] font-black uppercase tracking-widest text-slate-400">
+                                Engagement Journey History
+                            </h2>
+                            <p className="mt-1 text-xs text-slate-500">
+                                Events outside 90 days after submission remain in this history but do not count in the cohort funnel.
+                            </p>
+                        </div>
+
+                        {engagementEventsError && (
+                            <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                                {engagementEventsError}
+                            </p>
+                        )}
+
+                        {engagementEventsLoading ? (
+                            <p className="text-sm text-slate-500">Loading engagement history...</p>
+                        ) : engagementEvents.length === 0 ? (
+                            <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                                No engagement events have been recorded.
+                            </p>
+                        ) : (
+                            <ol className="space-y-3">
+                                {engagementEvents.map((journeyEvent) => (
+                                    <li key={journeyEvent.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-sm font-semibold text-slate-800">
+                                                {engagementEventLabels[journeyEvent.eventType]}
+                                            </span>
+                                            <time dateTime={journeyEvent.occurredAt} className="text-xs text-slate-400">
+                                                {engagementEventTimeFormatter.format(new Date(journeyEvent.occurredAt))}
+                                            </time>
+                                        </div>
+                                        <p className="mt-2 text-xs font-medium text-slate-400">
+                                            Recorded by {journeyEvent.recordedBy?.fullName || 'Staff member'}
+                                        </p>
+                                    </li>
+                                ))}
+                            </ol>
+                        )}
+
+                        {canUpdateFollowUp && (
+                            <form
+                                onSubmit={handleEngagementEventSubmit}
+                                className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5"
+                            >
+                                <h3 className="text-sm font-bold text-slate-800">Record a journey event</h3>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Event
+                                    <select
+                                        value={engagementEventType}
+                                        onChange={(event) => setEngagementEventType(event.target.value)}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm font-normal text-slate-700 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+                                    >
+                                        {Object.entries(engagementEventLabels)
+                                            .filter(([value]) => value !== 'formal_member' || canConfirmFormalMembership)
+                                            .map(([value, label]) => (
+                                                <option key={value} value={value}>{label}</option>
+                                            ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    When did it happen?
+                                    <input
+                                        type="datetime-local"
+                                        required
+                                        min={data.createdAt
+                                            ? toLocalDateTimeInput(new Date(new Date(data.createdAt).getTime() + 60000))
+                                            : undefined}
+                                        max={toLocalDateTimeInput(new Date())}
+                                        value={engagementOccurredAt}
+                                        onChange={(event) => setEngagementOccurredAt(event.target.value)}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm font-normal text-slate-700 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+                                    />
+                                </label>
+                                <div className="flex justify-end">
+                                    <button
+                                        type="submit"
+                                        disabled={savingEngagementEvent || engagementEventsLoading}
+                                        className="rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        {savingEngagementEvent ? 'Saving…' : 'Save journey event'}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </section>
 
                     <section className="space-y-4" aria-labelledby="follow-up-history-heading">
                         <div className="flex items-center gap-2 text-slate-400">

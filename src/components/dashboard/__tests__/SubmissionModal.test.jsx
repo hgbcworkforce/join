@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SubmissionModal from '../SubmissionModal';
@@ -17,14 +17,19 @@ const submission = {
   fullName: 'Amina Guest',
   status: 'student',
   gender: 'female',
+  createdAt: '2026-01-03T00:00:00.000Z',
 };
 
-const renderModal = ({ onToggleFollowed = vi.fn() } = {}) => render(
+const renderModal = ({
+  onToggleFollowed = vi.fn(),
+  canConfirmFormalMembership = false,
+} = {}) => render(
   <SubmissionModal
     data={submission}
     onClose={vi.fn()}
     isAdmin={false}
     canUpdateFollowUp
+    canConfirmFormalMembership={canConfirmFormalMembership}
     onToggleFollowed={onToggleFollowed}
     onDelete={vi.fn()}
   />
@@ -34,21 +39,22 @@ describe('submission follow-up history', () => {
   beforeEach(() => {
     mockGet.mockReset();
     mockPost.mockReset();
+    mockGet.mockImplementation(() => Promise.resolve({ data: { data: [] } }));
   });
 
   it('displays saved interactions with outcome, method, author, and timestamp', async () => {
-    mockGet.mockResolvedValue({
+    mockGet.mockImplementation((path) => Promise.resolve({
       data: {
-        data: [{
+        data: path.endsWith('/follow-up-notes') ? [{
           id: 'note-1',
           note: 'Invited Amina to the newcomers gathering.',
           contactMethod: 'phone',
           outcome: 'reached',
           createdAt: '2026-03-01T10:00:00.000Z',
           author: { id: 'staff-1', fullName: 'Tina Team' },
-        }],
+        }] : [],
       },
-    });
+    }));
 
     renderModal();
 
@@ -57,12 +63,13 @@ describe('submission follow-up history', () => {
     expect(screen.getByText('Phone', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('Recorded by Tina Team')).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith('/first-timers/guest-1/follow-up-notes');
+    expect(mockGet).toHaveBeenCalledWith('/first-timers/guest-1/engagement-events');
   });
 
   it('records an interaction without changing follow-up status', async () => {
     const user = userEvent.setup();
     const onToggleFollowed = vi.fn();
-    mockGet.mockResolvedValue({ data: { data: [] } });
+    mockGet.mockImplementation(() => Promise.resolve({ data: { data: [] } }));
     mockPost.mockResolvedValue({
       data: {
         data: {
@@ -92,5 +99,46 @@ describe('submission follow-up history', () => {
     expect(onToggleFollowed).not.toHaveBeenCalled();
     expect(await screen.findByText('Sent a message.')).toBeInTheDocument();
     expect(screen.getByText('Message left', { selector: 'span' })).toBeInTheDocument();
+  });
+
+  it('records journey events and only exposes formal membership to authorized roles', async () => {
+    const user = userEvent.setup();
+    const occurredAt = '2026-03-05T12:00';
+    mockGet.mockImplementation(() => Promise.resolve({ data: { data: [] } }));
+    mockPost.mockResolvedValue({
+      data: {
+        data: {
+          id: 'event-1',
+          eventType: 'connected_with_team',
+          occurredAt: new Date(occurredAt).toISOString(),
+          recordedBy: { id: 'staff-1', fullName: 'Tina Team' },
+        },
+      },
+    });
+
+    renderModal();
+
+    expect(await screen.findByText('No engagement events have been recorded.')).toBeInTheDocument();
+    const eventSelect = screen.getByLabelText('Event');
+    expect(screen.queryByRole('option', { name: 'Formal member' })).not.toBeInTheDocument();
+    await user.selectOptions(eventSelect, 'connected_with_team');
+    fireEvent.change(screen.getByLabelText('When did it happen?'), { target: { value: occurredAt } });
+    await user.click(screen.getByRole('button', { name: 'Save journey event' }));
+
+    expect(mockPost).toHaveBeenCalledWith('/first-timers/guest-1/engagement-events', {
+      eventType: 'connected_with_team',
+      occurredAt: new Date(occurredAt).toISOString(),
+    });
+    expect(await screen.findByText('Connected with a follow-up team', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText('Recorded by Tina Team')).toBeInTheDocument();
+  });
+
+  it('offers formal-membership confirmation to authorized roles', async () => {
+    const user = userEvent.setup();
+    renderModal({ canConfirmFormalMembership: true });
+
+    await user.selectOptions(await screen.findByLabelText('Event'), 'formal_member');
+
+    expect(screen.getByLabelText('Event')).toHaveValue('formal_member');
   });
 });

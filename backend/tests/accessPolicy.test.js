@@ -44,6 +44,7 @@ const store = {
     { id: "note-earlier", first_timer_id: assignedSubmissionId, user_id: teamMemberId, note: "No answer.", contact_method: "whatsapp", outcome: "no_answer", created_at: "2026-03-01T10:00:00.000Z" },
     { id: "note-unassigned", first_timer_id: unassignedSubmissionId, user_id: pastorId, note: "Please visit next Sunday.", contact_method: "in_person", outcome: "callback_requested", created_at: "2026-03-03T10:00:00.000Z" },
   ],
+  guest_engagement_events: [],
 };
 
 const matches = (row, filters) => filters.every(({ field, operator, value }) => {
@@ -90,6 +91,12 @@ const metricsRpcData = {
       { startDate: "2026-03-01", endDate: "2026-03-01", count: 1, partial: false },
       { startDate: "2026-03-02", endDate: "2026-03-02", count: 1, partial: false },
     ],
+  },
+  engagementJourney: {
+    timezone: "Africa/Lagos",
+    observationWindowDays: 90,
+    rateDenominator: "mature_cohort_submissions",
+    cohorts: [],
   },
 };
 const makeQuery = (table) => {
@@ -153,18 +160,28 @@ const makeQuery = (table) => {
     execute(single = false) {
       const rows = store[table] || [];
       const withNoteAuthor = (row) => {
-        if (table !== "follow_up_notes") return row;
-        const author = store.users.find((user) => user.id === row.user_id);
-        return {
-          ...row,
-          user: author ? { id: author.id, full_name: author.full_name } : null,
-        };
+        if (table === "follow_up_notes") {
+          const author = store.users.find((user) => user.id === row.user_id);
+          return {
+            ...row,
+            user: author ? { id: author.id, full_name: author.full_name } : null,
+          };
+        }
+        if (table === "guest_engagement_events") {
+          const actor = store.users.find((user) => user.id === row.recorded_by);
+          return {
+            ...row,
+            actor: actor ? { id: actor.id, full_name: actor.full_name } : null,
+          };
+        }
+        return row;
       };
 
       if (action === "insert") {
         const inserted = values.map((value, index) => ({
           id: value.id || `test-insert-${store[table].length + index}`,
           created_at: value.created_at || new Date().toISOString(),
+          recorded_at: value.recorded_at || new Date().toISOString(),
           is_active: value.is_active ?? true,
           session_version: value.session_version ?? 0,
           assigned_to: value.assigned_to ?? null,
@@ -194,7 +211,7 @@ const makeQuery = (table) => {
       if (head) {
         return { data: null, error: null, count: selected.length };
       }
-      const ordered = table === "follow_up_notes"
+      const ordered = ["follow_up_notes", "guest_engagement_events"].includes(table)
         ? [...selected].sort((left, right) => {
           for (const { field, ascending } of orderings) {
             const comparison = String(left[field] ?? "").localeCompare(String(right[field] ?? ""));
@@ -608,6 +625,103 @@ test("follow-up notes preserve assignment scope, attribution, and chronological 
   });
 });
 
+test("engagement events preserve journey history and enforce recording permissions", async (t) => {
+  const assignedPath = `/first-timers/${assignedSubmissionId}/engagement-events`;
+  const unassignedPath = `/first-timers/${unassignedSubmissionId}/engagement-events`;
+
+  await t.test("anonymous users cannot read or record engagement events", async () => {
+    assert.equal((await request(assignedPath)).status, 401);
+    assert.equal((await request(assignedPath, {
+      method: "POST",
+      body: { eventType: "return_visit", occurredAt: "2026-03-05T12:00:00.000Z" },
+    })).status, 401);
+  });
+
+  await t.test("assigned team members can record dated events and repeated visits remain auditable", async () => {
+    const invalidPayloadResponse = await request(assignedPath, {
+      id: teamMemberId,
+      method: "POST",
+      body: {
+        eventType: "return_visit",
+        occurredAt: "2026-03-05T12:00:00.000Z",
+        recordedBy: pastorId,
+      },
+    });
+    assert.equal(invalidPayloadResponse.status, 400);
+
+    for (const invalidEvent of [
+      { eventType: "integrated", occurredAt: "2026-03-05T12:00:00.000Z" },
+      { eventType: "return_visit", occurredAt: "2026-01-03T00:00:00.000Z" },
+      { eventType: "return_visit", occurredAt: "2026-01-02T12:00:00.000Z" },
+      { eventType: "return_visit", occurredAt: new Date(Date.now() + 86_400_000).toISOString() },
+    ]) {
+      const response = await request(assignedPath, {
+        id: teamMemberId,
+        method: "POST",
+        body: invalidEvent,
+      });
+      assert.equal(response.status, 400);
+    }
+
+    const eventTypesBefore = store.guest_engagement_events.length;
+    const firstResponse = await request(assignedPath, {
+      id: teamMemberId,
+      method: "POST",
+      body: { eventType: "return_visit", occurredAt: "2026-03-05T12:00:00.000Z" },
+    });
+    const firstPayload = await firstResponse.json();
+    assert.equal(firstResponse.status, 201);
+    assert.equal(firstPayload.data.eventType, "return_visit");
+    assert.equal(firstPayload.data.recordedBy.fullName, "Team Member");
+
+    const secondResponse = await request(assignedPath, {
+      id: teamMemberId,
+      method: "POST",
+      body: { eventType: "return_visit", occurredAt: "2026-03-04T12:00:00.000Z" },
+    });
+    assert.equal(secondResponse.status, 201);
+    assert.equal(store.guest_engagement_events.length, eventTypesBefore + 2);
+    assert.equal(store.guest_engagement_events.at(-1).recorded_by, teamMemberId);
+
+    const listResponse = await request(assignedPath, { id: teamMemberId });
+    const listPayload = await listResponse.json();
+    assert.equal(listResponse.status, 200);
+    assert.deepEqual(
+      listPayload.data.map(({ occurredAt }) => occurredAt),
+      ["2026-03-04T12:00:00.000Z", "2026-03-05T12:00:00.000Z"]
+    );
+  });
+
+  await t.test("team members cannot record formal membership or access unassigned events", async () => {
+    const membershipResponse = await request(assignedPath, {
+      id: teamMemberId,
+      method: "POST",
+      body: { eventType: "formal_member", occurredAt: "2026-03-05T12:00:00.000Z" },
+    });
+    assert.equal(membershipResponse.status, 403);
+
+    assert.equal((await request(unassignedPath, { id: teamMemberId })).status, 404);
+    assert.equal((await request(unassignedPath, {
+      id: teamMemberId,
+      method: "POST",
+      body: { eventType: "return_visit", occurredAt: "2026-03-05T12:00:00.000Z" },
+    })).status, 404);
+  });
+
+  await t.test("pastors can record a skipped-stage membership event for any guest", async () => {
+    const response = await request(unassignedPath, {
+      id: pastorId,
+      method: "POST",
+      body: { eventType: "formal_member", occurredAt: "2026-03-05T12:00:00.000Z" },
+    });
+    const payload = await response.json();
+
+    assert.equal(response.status, 201);
+    assert.equal(payload.data.eventType, "formal_member");
+    assert.equal(store.guest_engagement_events.at(-1).recorded_by, pastorId);
+  });
+});
+
 test("pastors have oversight access while administrators retain account and export controls", async (t) => {
   await t.test("pastors can view all submissions, metrics, and the staff directory", async () => {
     for (const path of ["/first-timers", "/metrics", "/users"]) {
@@ -643,8 +757,15 @@ test("pastors have oversight access while administrators retain account and expo
       payload.data.current.pendingFollowUps
     );
     assert.equal(payload.data.period.timezone, "Africa/Lagos");
-    assert.deepEqual(Object.keys(payload.data).sort(), ["current", "period", "previous", "submissionTrend"]);
+    assert.deepEqual(Object.keys(payload.data).sort(), [
+      "current",
+      "engagementJourney",
+      "period",
+      "previous",
+      "submissionTrend",
+    ]);
     assert.equal(payload.data.submissionTrend.total, payload.data.current.submissions);
+    assert.equal(payload.data.engagementJourney.observationWindowDays, 90);
     assert.doesNotMatch(JSON.stringify(payload.data), /full_name|phone_number|email|residence_address|prayer_requests|note/i);
   });
 

@@ -2,11 +2,12 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 
-SELECT plan(77);
+SELECT plan(95);
 
 SELECT ok(to_regclass('public.users') IS NOT NULL, 'users table exists');
 SELECT ok(to_regclass('public.first_timers') IS NOT NULL, 'first_timers table exists');
 SELECT ok(to_regclass('public.follow_up_notes') IS NOT NULL, 'follow_up_notes table exists');
+SELECT ok(to_regclass('public.guest_engagement_events') IS NOT NULL, 'guest engagement events table exists');
 SELECT ok(
     EXISTS (
         SELECT 1 FROM information_schema.columns
@@ -58,12 +59,13 @@ SELECT ok(
 );
 SELECT ok(
     (
-        SELECT count(*) = 3
+        SELECT count(*) = 4
         FROM pg_class
         WHERE oid = ANY(ARRAY[
             'public.users'::regclass,
             'public.first_timers'::regclass,
-            'public.follow_up_notes'::regclass
+            'public.follow_up_notes'::regclass,
+            'public.guest_engagement_events'::regclass
         ])
           AND relrowsecurity
     ),
@@ -73,7 +75,7 @@ SELECT ok(
     NOT EXISTS (
         SELECT 1 FROM pg_policies
         WHERE schemaname = 'public'
-          AND tablename IN ('first_timers', 'users', 'follow_up_notes')
+          AND tablename IN ('first_timers', 'users', 'follow_up_notes', 'guest_engagement_events')
     ),
     'protected tables have no direct API policies'
 );
@@ -82,6 +84,23 @@ SELECT ok(
       AND has_table_privilege('service_role', 'public.users', 'SELECT')
       AND has_table_privilege('service_role', 'public.follow_up_notes', 'SELECT'),
     'service_role retains database access'
+);
+SELECT ok(
+    has_table_privilege('service_role', 'public.guest_engagement_events', 'SELECT')
+      AND has_table_privilege('service_role', 'public.guest_engagement_events', 'INSERT')
+      AND NOT has_table_privilege('service_role', 'public.guest_engagement_events', 'UPDATE')
+      AND NOT has_table_privilege('service_role', 'public.guest_engagement_events', 'DELETE')
+      AND NOT has_table_privilege('anon', 'public.guest_engagement_events', 'SELECT')
+      AND NOT has_table_privilege('authenticated', 'public.guest_engagement_events', 'INSERT'),
+    'engagement events are service-role readable and append-only'
+);
+SELECT ok(
+    EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.guest_engagement_events'::regclass
+          AND conname = 'guest_engagement_events_event_type_check'
+    ),
+    'engagement event types are constrained'
 );
 SELECT ok(
     EXISTS (
@@ -121,6 +140,10 @@ SELECT ok(
     'source-level performance aggregation function exists'
 );
 SELECT ok(
+    to_regprocedure('public.get_dashboard_engagement_journey(date, date)') IS NOT NULL,
+    'engagement journey aggregation function exists'
+);
+SELECT ok(
     has_function_privilege('service_role', 'public.get_dashboard_analytics(date, date)', 'EXECUTE'),
     'service_role can execute dashboard analytics'
 );
@@ -137,6 +160,10 @@ SELECT ok(
     has_function_privilege('service_role', 'public.normalize_discovery_source(text)', 'EXECUTE')
       AND has_function_privilege('service_role', 'public.get_dashboard_discovery_source_performance(date, date)', 'EXECUTE'),
     'service_role can execute source analytics functions'
+);
+SELECT ok(
+    has_function_privilege('service_role', 'public.get_dashboard_engagement_journey(date, date)', 'EXECUTE'),
+    'service_role can execute engagement journey analytics'
 );
 SELECT ok(
     NOT has_function_privilege('anon', 'public.get_dashboard_analytics(date, date)', 'EXECUTE')
@@ -161,6 +188,11 @@ SELECT ok(
       AND NOT has_function_privilege('anon', 'public.get_dashboard_discovery_source_performance(date, date)', 'EXECUTE')
       AND NOT has_function_privilege('authenticated', 'public.get_dashboard_discovery_source_performance(date, date)', 'EXECUTE'),
     'client roles cannot execute source analytics functions directly'
+);
+SELECT ok(
+    NOT has_function_privilege('anon', 'public.get_dashboard_engagement_journey(date, date)', 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', 'public.get_dashboard_engagement_journey(date, date)', 'EXECUTE'),
+    'client roles cannot execute engagement journey analytics directly'
 );
 
 INSERT INTO public.users (id, full_name, email, password_hash, role)
@@ -241,6 +273,84 @@ VALUES
         '2026-02-28 12:00:00+01',
         'Friend',
         'more_info'
+    );
+
+INSERT INTO public.first_timers (
+    id, full_name, gender, phone_number, email, residence_address, status,
+    follow_up_status, created_at, membership_interest
+)
+VALUES
+    (
+        '00000000-0000-4000-8000-000000000061',
+        'Membership Interest Yes',
+        'female',
+        '0000000061',
+        'membership-yes@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-01 10:00:00+01',
+        'interested'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000062',
+        'Membership Interest More Info',
+        'male',
+        '0000000062',
+        'membership-more-info@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-02 10:00:00+01',
+        'more_info'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000063',
+        'Membership Interest Not Now',
+        'female',
+        '0000000063',
+        'membership-not-now@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-03 10:00:00+01',
+        'not_now'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000064',
+        'Membership Interest Legacy Null',
+        'male',
+        '0000000064',
+        'membership-null@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-04 10:00:00+01',
+        NULL
+    ),
+    (
+        '00000000-0000-4000-8000-000000000065',
+        'Membership Interest Second Legacy Null',
+        'female',
+        '0000000065',
+        'membership-null-second@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-05 10:00:00+01',
+        NULL
+    ),
+    (
+        '00000000-0000-4000-8000-000000000066',
+        'Membership Interest Outside Range',
+        'male',
+        '0000000066',
+        'membership-outside@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-06 10:00:00+01',
+        'interested'
     );
 
 INSERT INTO public.follow_up_notes (
@@ -357,10 +467,126 @@ VALUES
         )
     );
 
+CREATE TEMP TABLE dashboard_engagement_journey_dates AS
+SELECT
+    (
+        SELECT candidate::DATE
+        FROM generate_series(
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE - 300,
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE - 150,
+            INTERVAL '1 day'
+        ) AS candidates(candidate)
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM public.first_timers AS first_timers
+            WHERE (first_timers.created_at AT TIME ZONE 'Africa/Lagos')::DATE = candidate::DATE
+        )
+        ORDER BY candidate
+        LIMIT 1
+    ) AS mature_date,
+    (
+        SELECT candidate::DATE
+        FROM generate_series(
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE - 60,
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE - 5,
+            INTERVAL '1 day'
+        ) AS candidates(candidate)
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM public.first_timers AS first_timers
+            WHERE (first_timers.created_at AT TIME ZONE 'Africa/Lagos')::DATE = candidate::DATE
+        )
+        ORDER BY candidate
+        LIMIT 1
+    ) AS incomplete_date;
+
+INSERT INTO public.first_timers (
+    id, full_name, gender, phone_number, email, residence_address, status,
+    follow_up_status, created_at
+)
+SELECT
+    fixture.id::UUID,
+    fixture.full_name,
+    'female',
+    fixture.phone_number,
+    fixture.email,
+    'Private residence',
+    'student',
+    'pending',
+    fixture.created_at
+FROM dashboard_engagement_journey_dates AS dates
+CROSS JOIN LATERAL (VALUES
+    (
+        '00000000-0000-4000-8000-000000000081',
+        'Journey Mature First',
+        'journey-first@example.org',
+        '0000000081',
+        (dates.mature_date + TIME '12:00') AT TIME ZONE 'Africa/Lagos'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000082',
+        'Journey Mature Skipped',
+        'journey-skipped@example.org',
+        '0000000082',
+        (dates.mature_date + TIME '13:00') AT TIME ZONE 'Africa/Lagos'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000083',
+        'Journey Mature Team',
+        'journey-team@example.org',
+        '0000000083',
+        (dates.mature_date + TIME '14:00') AT TIME ZONE 'Africa/Lagos'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000084',
+        'Journey Incomplete',
+        'journey-incomplete@example.org',
+        '0000000084',
+        (dates.incomplete_date + TIME '12:00') AT TIME ZONE 'Africa/Lagos'
+    )
+) AS fixture(id, full_name, email, phone_number, created_at);
+
+INSERT INTO public.follow_up_notes (
+    id, first_timer_id, user_id, note, contact_method, outcome, created_at
+)
+SELECT
+    '00000000-0000-4000-8000-000000000085',
+    '00000000-0000-4000-8000-000000000081',
+    '00000000-0000-4000-8000-000000000001',
+    'Journey first contact',
+    'phone',
+    'no_answer',
+    first_timers.created_at + INTERVAL '1 hour'
+FROM public.first_timers
+WHERE id = '00000000-0000-4000-8000-000000000081';
+
+INSERT INTO public.guest_engagement_events (
+    id, first_timer_id, event_type, occurred_at, recorded_by
+)
+SELECT
+    fixture.id::UUID,
+    fixture.first_timer_id::UUID,
+    fixture.event_type,
+    first_timers.created_at + fixture.event_offset,
+    '00000000-0000-4000-8000-000000000001'
+FROM (VALUES
+    ('00000000-0000-4000-8000-000000000091', '00000000-0000-4000-8000-000000000081', 'return_visit', INTERVAL '20 days'),
+    ('00000000-0000-4000-8000-000000000092', '00000000-0000-4000-8000-000000000081', 'return_visit', INTERVAL '30 days'),
+    ('00000000-0000-4000-8000-000000000093', '00000000-0000-4000-8000-000000000082', 'return_visit', INTERVAL '91 days'),
+    ('00000000-0000-4000-8000-000000000094', '00000000-0000-4000-8000-000000000082', 'formal_member', INTERVAL '60 days'),
+    ('00000000-0000-4000-8000-000000000095', '00000000-0000-4000-8000-000000000083', 'connected_with_team', INTERVAL '45 days'),
+    ('00000000-0000-4000-8000-000000000096', '00000000-0000-4000-8000-000000000084', 'return_visit', INTERVAL '1 day'),
+    ('00000000-0000-4000-8000-000000000097', '00000000-0000-4000-8000-000000000084', 'formal_member', INTERVAL '2 days')
+) AS fixture(id, first_timer_id, event_type, event_offset)
+JOIN public.first_timers AS first_timers
+    ON first_timers.id = fixture.first_timer_id::UUID;
+
 CREATE TEMP TABLE dashboard_analytics_test_result AS
 SELECT public.get_dashboard_analytics_with_trend('2026-03-01', '2026-03-03') AS result;
 CREATE TEMP TABLE dashboard_analytics_empty_test_result AS
 SELECT public.get_dashboard_analytics_with_trend('2040-01-01', '2040-01-02') AS result;
+CREATE TEMP TABLE dashboard_membership_interest_test_result AS
+SELECT public.get_dashboard_analytics_with_trend('2039-04-01', '2039-04-05') AS result;
 CREATE TEMP TABLE dashboard_follow_up_sla_test_result AS
 SELECT public.get_dashboard_follow_up_analytics(
     (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE - 10,
@@ -372,6 +598,77 @@ CREATE TEMP TABLE dashboard_trend_month_test_result AS
 SELECT public.get_dashboard_submission_trend('2025-01-01', '2026-01-01') AS result;
 CREATE TEMP TABLE dashboard_trend_empty_test_result AS
 SELECT public.get_dashboard_submission_trend('2040-01-01', '2040-01-02') AS result;
+CREATE TEMP TABLE dashboard_engagement_journey_mature_test_result AS
+SELECT public.get_dashboard_engagement_journey(mature_date, mature_date) AS result
+FROM dashboard_engagement_journey_dates;
+CREATE TEMP TABLE dashboard_engagement_journey_incomplete_test_result AS
+SELECT public.get_dashboard_engagement_journey(incomplete_date, incomplete_date) AS result
+FROM dashboard_engagement_journey_dates;
+CREATE TEMP TABLE dashboard_engagement_journey_empty_test_result AS
+SELECT public.get_dashboard_engagement_journey(
+    ((CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE + INTERVAL '100 years')::DATE,
+    ((CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE + INTERVAL '100 years')::DATE
+) AS result;
+
+SELECT ok(
+    (SELECT result ? 'engagementJourney' FROM dashboard_analytics_test_result),
+    'combined dashboard analytics includes engagement journey data'
+);
+SELECT is(
+    (SELECT jsonb_array_length(result -> 'cohorts') FROM dashboard_engagement_journey_mature_test_result),
+    1,
+    'mature selected period is returned as one cohort'
+);
+SELECT is(
+    (SELECT result #>> '{cohorts,0,submissions}' FROM dashboard_engagement_journey_mature_test_result),
+    '3',
+    'mature journey cohort includes each submission once'
+);
+SELECT is(
+    (SELECT result #>> '{cohorts,0,complete}' FROM dashboard_engagement_journey_mature_test_result),
+    'true',
+    'cohort is complete after every selected submission passes 90 days'
+);
+SELECT is(
+    (SELECT result #> '{cohorts,0,stages}' FROM dashboard_engagement_journey_mature_test_result),
+    '[
+      {"stage":"submitted","label":"Submitted","reached":3,"denominator":3,"percent":100.0},
+      {"stage":"first_contact_attempted","label":"First contact attempted","reached":1,"denominator":3,"percent":33.3},
+      {"stage":"return_visit","label":"Returned for another service","reached":1,"denominator":3,"percent":33.3},
+      {"stage":"connected_with_team","label":"Connected with a follow-up team","reached":1,"denominator":3,"percent":33.3},
+      {"stage":"formal_member","label":"Formal member","reached":1,"denominator":3,"percent":33.3}
+    ]'::JSONB,
+    'stage counts deduplicate repeats, include skipped stages, and exclude events outside 90 days'
+);
+SELECT is(
+    (
+        SELECT result - ARRAY['timezone', 'observationWindowDays', 'rateDenominator', 'cohorts']::TEXT[]
+        FROM dashboard_engagement_journey_mature_test_result
+    ),
+    '{}'::JSONB,
+    'journey analytics contains aggregate fields only'
+);
+SELECT is(
+    (SELECT result #>> '{cohorts,0,complete}' FROM dashboard_engagement_journey_incomplete_test_result),
+    'false',
+    'recent cohort is marked incomplete'
+);
+SELECT is(
+    (SELECT result #> '{cohorts,0,stages}' FROM dashboard_engagement_journey_incomplete_test_result),
+    '[
+      {"stage":"submitted","label":"Submitted","reached":1,"denominator":null,"percent":null},
+      {"stage":"first_contact_attempted","label":"First contact attempted","reached":0,"denominator":null,"percent":null},
+      {"stage":"return_visit","label":"Returned for another service","reached":1,"denominator":null,"percent":null},
+      {"stage":"connected_with_team","label":"Connected with a follow-up team","reached":0,"denominator":null,"percent":null},
+      {"stage":"formal_member","label":"Formal member","reached":1,"denominator":null,"percent":null}
+    ]'::JSONB,
+    'incomplete cohorts expose observed counts while withholding all rates'
+);
+SELECT is(
+    (SELECT result -> 'cohorts' FROM dashboard_engagement_journey_empty_test_result),
+    '[]'::JSONB,
+    'empty reporting periods return an empty cohort array'
+);
 
 SELECT is(
     (SELECT result #>> '{period,timezone}' FROM dashboard_analytics_test_result),
@@ -600,6 +897,42 @@ SELECT ok(
         FROM dashboard_analytics_test_result
     ),
     'membership interest preserves no-response as a distinct aggregate'
+);
+SELECT ok(
+    (
+        SELECT result #> '{current,membershipInterest}' @>
+            '[{"response":"interested","count":1},{"response":"more_info","count":1},{"response":"not_now","count":1},{"response":"no_response","count":2}]'::JSONB
+        FROM dashboard_membership_interest_test_result
+    ),
+    'membership analytics includes all answers and groups legacy null values as no response'
+);
+SELECT ok(
+    (
+        SELECT result #>> '{current,submissions}' = '5'
+            AND (
+                SELECT SUM((response ->> 'count')::BIGINT)
+                FROM jsonb_array_elements(result #> '{current,membershipInterest}') AS responses(response)
+            ) = 5
+            AND (
+                SELECT response ->> 'count'
+                FROM jsonb_array_elements(result #> '{current,membershipInterest}') AS responses(response)
+                WHERE response ->> 'response' = 'interested'
+            ) = '1'
+        FROM dashboard_membership_interest_test_result
+    ),
+    'membership response counts reconcile to the selected date range and exclude later submissions'
+);
+SELECT is(
+    (
+        SELECT response ->> 'count'
+        FROM dashboard_membership_interest_test_result
+        CROSS JOIN LATERAL jsonb_array_elements(
+            result #> '{current,membershipInterest}'
+        ) AS responses(response)
+        WHERE response ->> 'response' = 'no_response'
+    ),
+    '2',
+    'legacy null membership-interest values share the no-response category'
 );
 SELECT is(
     (SELECT result #>> '{previous,submissions}' FROM dashboard_analytics_test_result),
