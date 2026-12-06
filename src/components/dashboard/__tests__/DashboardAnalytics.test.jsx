@@ -4,6 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardAnalytics from "../DashboardAnalytics";
 
 const { mockGet } = vi.hoisted(() => ({ mockGet: vi.fn() }));
+const discoverySourceCategories = [
+  "Social Media",
+  "Friend",
+  "Family member",
+  "Online Search",
+  "Billboard/poster",
+  "Not specified",
+  "Other / unrecognized",
+];
 
 vi.mock("../../../api/axios", () => ({
   default: { get: mockGet },
@@ -12,6 +21,28 @@ vi.mock("../../../api/axios", () => ({
 const makeAnalytics = (submissions = 2, dateRange) => {
   const startDate = dateRange?.startDate || "2026-03-01";
   const endDate = dateRange?.endDate || "2026-03-31";
+  const discoverySources = discoverySourceCategories.map((source) => ({
+    source,
+    count: source === "Friend" ? submissions : 0,
+  }));
+  const discoverySourcePerformance = discoverySourceCategories.map((source) => {
+    const sourceSubmissions = source === "Friend" ? submissions : 0;
+    const eligible = sourceSubmissions ? 1 : 0;
+    const attemptedSubmissions = sourceSubmissions ? 1 : 0;
+    const connectedSubmissions = sourceSubmissions ? 1 : 0;
+
+    return {
+      source,
+      submissions: sourceSubmissions,
+      onTime: eligible,
+      eligible,
+      notYetDue: sourceSubmissions - eligible,
+      coveragePercent: eligible ? 100 : null,
+      attemptedSubmissions,
+      connectedSubmissions,
+      connectedPercent: attemptedSubmissions ? 100 : null,
+    };
+  });
   const buckets = [];
   const bucketDate = new Date(`${startDate}T00:00:00.000Z`);
   const finalDate = new Date(`${endDate}T00:00:00.000Z`);
@@ -56,7 +87,8 @@ const makeAnalytics = (submissions = 2, dateRange) => {
         { band: "over_7_days", label: "Over 7 days", count: 0 },
       ],
       medianResponseMinutes: submissions ? 60 : null,
-      discoverySources: submissions ? [{ source: "Friend", count: submissions }] : [],
+      discoverySources,
+      discoverySourcePerformance,
       membershipInterest: submissions ? [{ response: "interested", count: submissions }] : [],
     },
     submissionTrend: {
@@ -87,6 +119,8 @@ describe("dashboard analytics", () => {
     expect(screen.getByRole("region", { name: "Pending Follow-ups by Age" })).toBeInTheDocument();
     expect(screen.getByText("daily totals · Africa/Lagos · zero-count buckets included")).toBeInTheDocument();
     expect(screen.getByText("Reporting timezone: Africa/Lagos")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Discovery Source Performance" })).toBeInTheDocument();
+    expect(screen.getByText(/Source association is descriptive, not proof of causation, attendance, or membership/)).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith("/metrics", {
       params: {
         startDate: expect.any(String),
@@ -124,6 +158,32 @@ describe("dashboard analytics", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("No submissions were recorded");
     expect(within(screen.getByText("New Submissions").parentElement).getByText("0")).toBeInTheDocument();
+  });
+
+  it("rejects source metrics that do not reconcile to the selected-period totals", async () => {
+    mockGet.mockImplementation((_path, { params }) => {
+      const analytics = makeAnalytics(2, params);
+      analytics.current.discoverySourcePerformance[0].submissions = 1;
+      return Promise.resolve({ data: { data: analytics } });
+    });
+    render(<DashboardAnalytics />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Dashboard analytics are unavailable"
+    );
+  });
+
+  it("rejects source rates that do not match their numerator and denominator", async () => {
+    mockGet.mockImplementation((_path, { params }) => {
+      const analytics = makeAnalytics(2, params);
+      analytics.current.discoverySourcePerformance[1].coveragePercent = 0;
+      return Promise.resolve({ data: { data: analytics } });
+    });
+    render(<DashboardAnalytics />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Dashboard analytics are unavailable"
+    );
   });
 
   it("shows a clear error state when analytics are unavailable", async () => {

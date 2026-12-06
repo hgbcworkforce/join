@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import API from "../../api/axios";
+import DiscoverySourceChart from "./DiscoverySourceChart";
 import MetricsCards from "./MetricsCards";
 import FollowUpBacklog from "./FollowUpBacklog";
 import SubmissionTrendChart from "./SubmissionTrendChart";
@@ -9,6 +10,15 @@ const pendingAgeBandKeys = [
   "1_3_days",
   "4_7_days",
   "over_7_days",
+];
+const discoverySourceCategories = [
+  "Social Media",
+  "Friend",
+  "Family member",
+  "Online Search",
+  "Billboard/poster",
+  "Not specified",
+  "Other / unrecognized",
 ];
 
 const getLagosDate = (date) => {
@@ -107,6 +117,67 @@ const hasValidPendingAgeBands = (bands, pendingCount) => (
   bands.reduce((total, band) => total + band.count, 0) === pendingCount
 );
 
+const hasValidRate = (rate, numerator, denominator) => (
+  denominator === 0
+    ? rate === null
+    : Number.isFinite(rate) &&
+      rate >= 0 &&
+      rate <= 100 &&
+      Math.abs(rate - (numerator * 100 / denominator)) <= 0.051
+);
+
+const hasValidSourcePerformance = (performance, discoverySources, submissionCount) => {
+  if (
+    !Array.isArray(performance) ||
+    performance.length !== discoverySourceCategories.length ||
+    !Array.isArray(discoverySources)
+  ) {
+    return false;
+  }
+
+  const validRows = performance.every((source) => (
+    discoverySourceCategories.includes(source?.source) &&
+    Number.isInteger(source.submissions) &&
+    source.submissions >= 0 &&
+    Number.isInteger(source.onTime) &&
+    source.onTime >= 0 &&
+    Number.isInteger(source.eligible) &&
+    source.eligible >= 0 &&
+    Number.isInteger(source.notYetDue) &&
+    source.notYetDue >= 0 &&
+    source.eligible + source.notYetDue === source.submissions &&
+    source.onTime <= source.eligible &&
+    hasValidRate(source.coveragePercent, source.onTime, source.eligible) &&
+    Number.isInteger(source.attemptedSubmissions) &&
+    source.attemptedSubmissions >= 0 &&
+    Number.isInteger(source.connectedSubmissions) &&
+    source.connectedSubmissions >= 0 &&
+    source.connectedSubmissions <= source.attemptedSubmissions &&
+    source.attemptedSubmissions <= source.submissions &&
+    hasValidRate(
+      source.connectedPercent,
+      source.connectedSubmissions,
+      source.attemptedSubmissions
+    )
+  ));
+  if (!validRows) return false;
+
+  const uniqueSources = new Set(performance.map(({ source }) => source));
+  const uniqueBreakdownSources = new Set(discoverySources.map(({ source }) => source));
+  const performanceBySource = new Map(
+    performance.map(({ source, submissions }) => [source, submissions])
+  );
+
+  return (
+    uniqueSources.size === discoverySourceCategories.length &&
+    uniqueBreakdownSources.size === discoverySourceCategories.length &&
+    discoverySourceCategories.every((source) => uniqueBreakdownSources.has(source)) &&
+    performance.reduce((total, source) => total + source.submissions, 0) === submissionCount &&
+    discoverySources.length === performance.length &&
+    discoverySources.every((source) => performanceBySource.get(source.source) === source.count)
+  );
+};
+
 const isValidAnalytics = (analytics, dateRange) => (
   analytics &&
   analytics.period?.startDate === dateRange.startDate &&
@@ -144,6 +215,11 @@ const isValidAnalytics = (analytics, dateRange) => (
     analytics.current.pendingFollowUps
   ) &&
   hasValidBreakdown(analytics.current.discoverySources, "source", analytics.current.submissions) &&
+  hasValidSourcePerformance(
+    analytics.current.discoverySourcePerformance,
+    analytics.current.discoverySources,
+    analytics.current.submissions
+  ) &&
   hasValidBreakdown(analytics.current.membershipInterest, "response", analytics.current.submissions) &&
   hasValidSubmissionTrend(analytics.submissionTrend, dateRange, analytics.current.submissions) &&
   (analytics.current.medianResponseMinutes === null ||
@@ -288,6 +364,7 @@ const DashboardAnalytics = () => {
         <div className="space-y-3">
           <MetricsCards analytics={analytics} />
           <SubmissionTrendChart trend={analytics.submissionTrend} />
+          <DiscoverySourceChart sources={analytics.current.discoverySourcePerformance} />
           <FollowUpBacklog
             ageBands={analytics.current.pendingAgeBands}
             pendingCount={analytics.current.pendingFollowUps}
