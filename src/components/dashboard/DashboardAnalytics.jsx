@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import API from "../../api/axios";
 import DiscoverySourceChart from "./DiscoverySourceChart";
+import MembershipInterestChart from "./MembershipInterestChart";
 import MetricsCards from "./MetricsCards";
 import FollowUpBacklog from "./FollowUpBacklog";
 import SubmissionTrendChart from "./SubmissionTrendChart";
@@ -19,6 +20,12 @@ const discoverySourceCategories = [
   "Billboard/poster",
   "Not specified",
   "Other / unrecognized",
+];
+const membershipInterestResponses = [
+  "interested",
+  "more_info",
+  "not_now",
+  "no_response",
 ];
 
 const getLagosDate = (date) => {
@@ -178,6 +185,17 @@ const hasValidSourcePerformance = (performance, discoverySources, submissionCoun
   );
 };
 
+const hasValidMembershipInterest = (responses, submissionCount) => (
+  Array.isArray(responses) &&
+  responses.every((item) => (
+    membershipInterestResponses.includes(item?.response) &&
+    Number.isInteger(item.count) &&
+    item.count >= 0
+  )) &&
+  new Set(responses.map(({ response }) => response)).size === responses.length &&
+  responses.reduce((total, item) => total + item.count, 0) === submissionCount
+);
+
 const isValidAnalytics = (analytics, dateRange) => (
   analytics &&
   analytics.period?.startDate === dateRange.startDate &&
@@ -220,7 +238,10 @@ const isValidAnalytics = (analytics, dateRange) => (
     analytics.current.discoverySources,
     analytics.current.submissions
   ) &&
-  hasValidBreakdown(analytics.current.membershipInterest, "response", analytics.current.submissions) &&
+  hasValidMembershipInterest(
+    analytics.current.membershipInterest,
+    analytics.current.submissions
+  ) &&
   hasValidSubmissionTrend(analytics.submissionTrend, dateRange, analytics.current.submissions) &&
   (analytics.current.medianResponseMinutes === null ||
     (Number.isFinite(analytics.current.medianResponseMinutes) &&
@@ -365,6 +386,10 @@ const DashboardAnalytics = () => {
           <MetricsCards analytics={analytics} />
           <SubmissionTrendChart trend={analytics.submissionTrend} />
           <DiscoverySourceChart sources={analytics.current.discoverySourcePerformance} />
+          <MembershipInterestChart
+            responses={analytics.current.membershipInterest}
+            totalSubmissions={analytics.current.submissions}
+          />
           <FollowUpBacklog
             ageBands={analytics.current.pendingAgeBands}
             pendingCount={analytics.current.pendingFollowUps}

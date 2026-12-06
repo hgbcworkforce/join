@@ -120,6 +120,8 @@ describe("dashboard analytics", () => {
     expect(screen.getByText("daily totals · Africa/Lagos · zero-count buckets included")).toBeInTheDocument();
     expect(screen.getByText("Reporting timezone: Africa/Lagos")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Discovery Source Performance" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Membership Interest Responses" })).toBeInTheDocument();
+    expect(screen.getByText("Percentages use all 2 selected-period submissions, including No response.")).toBeInTheDocument();
     expect(screen.getByText(/Source association is descriptive, not proof of causation, attendance, or membership/)).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith("/metrics", {
       params: {
@@ -177,6 +179,21 @@ describe("dashboard analytics", () => {
     mockGet.mockImplementation((_path, { params }) => {
       const analytics = makeAnalytics(2, params);
       analytics.current.discoverySourcePerformance[1].coveragePercent = 0;
+      return Promise.resolve({ data: { data: analytics } });
+    });
+    render(<DashboardAnalytics />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Dashboard analytics are unavailable"
+    );
+  });
+
+  it("rejects membership-interest counts that do not reconcile to submissions", async () => {
+    mockGet.mockImplementation((_path, { params }) => {
+      const analytics = makeAnalytics(2, params);
+      analytics.current.membershipInterest = [
+        { response: "interested", count: 1 },
+      ];
       return Promise.resolve({ data: { data: analytics } });
     });
     render(<DashboardAnalytics />);

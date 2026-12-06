@@ -2,7 +2,7 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 
-SELECT plan(77);
+SELECT plan(80);
 
 SELECT ok(to_regclass('public.users') IS NOT NULL, 'users table exists');
 SELECT ok(to_regclass('public.first_timers') IS NOT NULL, 'first_timers table exists');
@@ -243,6 +243,84 @@ VALUES
         'more_info'
     );
 
+INSERT INTO public.first_timers (
+    id, full_name, gender, phone_number, email, residence_address, status,
+    follow_up_status, created_at, membership_interest
+)
+VALUES
+    (
+        '00000000-0000-4000-8000-000000000061',
+        'Membership Interest Yes',
+        'female',
+        '0000000061',
+        'membership-yes@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-01 10:00:00+01',
+        'interested'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000062',
+        'Membership Interest More Info',
+        'male',
+        '0000000062',
+        'membership-more-info@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-02 10:00:00+01',
+        'more_info'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000063',
+        'Membership Interest Not Now',
+        'female',
+        '0000000063',
+        'membership-not-now@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-03 10:00:00+01',
+        'not_now'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000064',
+        'Membership Interest Legacy Null',
+        'male',
+        '0000000064',
+        'membership-null@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-04 10:00:00+01',
+        NULL
+    ),
+    (
+        '00000000-0000-4000-8000-000000000065',
+        'Membership Interest Second Legacy Null',
+        'female',
+        '0000000065',
+        'membership-null-second@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-05 10:00:00+01',
+        NULL
+    ),
+    (
+        '00000000-0000-4000-8000-000000000066',
+        'Membership Interest Outside Range',
+        'male',
+        '0000000066',
+        'membership-outside@example.org',
+        'Private residence',
+        'student',
+        'pending',
+        '2039-04-06 10:00:00+01',
+        'interested'
+    );
+
 INSERT INTO public.follow_up_notes (
     id, first_timer_id, user_id, note, contact_method, outcome, created_at
 )
@@ -361,6 +439,8 @@ CREATE TEMP TABLE dashboard_analytics_test_result AS
 SELECT public.get_dashboard_analytics_with_trend('2026-03-01', '2026-03-03') AS result;
 CREATE TEMP TABLE dashboard_analytics_empty_test_result AS
 SELECT public.get_dashboard_analytics_with_trend('2040-01-01', '2040-01-02') AS result;
+CREATE TEMP TABLE dashboard_membership_interest_test_result AS
+SELECT public.get_dashboard_analytics_with_trend('2039-04-01', '2039-04-05') AS result;
 CREATE TEMP TABLE dashboard_follow_up_sla_test_result AS
 SELECT public.get_dashboard_follow_up_analytics(
     (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE - 10,
@@ -600,6 +680,42 @@ SELECT ok(
         FROM dashboard_analytics_test_result
     ),
     'membership interest preserves no-response as a distinct aggregate'
+);
+SELECT ok(
+    (
+        SELECT result #> '{current,membershipInterest}' @>
+            '[{"response":"interested","count":1},{"response":"more_info","count":1},{"response":"not_now","count":1},{"response":"no_response","count":2}]'::JSONB
+        FROM dashboard_membership_interest_test_result
+    ),
+    'membership analytics includes all answers and groups legacy null values as no response'
+);
+SELECT ok(
+    (
+        SELECT result #>> '{current,submissions}' = '5'
+            AND (
+                SELECT SUM((response ->> 'count')::BIGINT)
+                FROM jsonb_array_elements(result #> '{current,membershipInterest}') AS responses(response)
+            ) = 5
+            AND (
+                SELECT response ->> 'count'
+                FROM jsonb_array_elements(result #> '{current,membershipInterest}') AS responses(response)
+                WHERE response ->> 'response' = 'interested'
+            ) = '1'
+        FROM dashboard_membership_interest_test_result
+    ),
+    'membership response counts reconcile to the selected date range and exclude later submissions'
+);
+SELECT is(
+    (
+        SELECT response ->> 'count'
+        FROM dashboard_membership_interest_test_result
+        CROSS JOIN LATERAL jsonb_array_elements(
+            result #> '{current,membershipInterest}'
+        ) AS responses(response)
+        WHERE response ->> 'response' = 'no_response'
+    ),
+    '2',
+    'legacy null membership-interest values share the no-response category'
 );
 SELECT is(
     (SELECT result #>> '{previous,submissions}' FROM dashboard_analytics_test_result),
