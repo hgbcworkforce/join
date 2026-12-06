@@ -35,7 +35,8 @@ const formatComparison = (current, previous) => {
 const MetricsCards = ({ analytics }) => {
   const { current, previous } = analytics;
   const { followUpCoverage, followUpOutcomes } = current;
-  const topSource = [...current.discoverySources]
+  const topSource = current.discoverySources
+    .filter(({ count }) => count > 0)
     .sort((left, right) => right.count - left.count || left.source.localeCompare(right.source))[0];
 
   const cards = [

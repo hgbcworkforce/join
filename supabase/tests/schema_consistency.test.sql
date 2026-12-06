@@ -2,7 +2,7 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 
-SELECT plan(62);
+SELECT plan(77);
 
 SELECT ok(to_regclass('public.users') IS NOT NULL, 'users table exists');
 SELECT ok(to_regclass('public.first_timers') IS NOT NULL, 'first_timers table exists');
@@ -113,6 +113,14 @@ SELECT ok(
     'aggregate follow-up analytics function exists'
 );
 SELECT ok(
+    to_regprocedure('public.normalize_discovery_source(text)') IS NOT NULL,
+    'discovery source normalization function exists'
+);
+SELECT ok(
+    to_regprocedure('public.get_dashboard_discovery_source_performance(date, date)') IS NOT NULL,
+    'source-level performance aggregation function exists'
+);
+SELECT ok(
     has_function_privilege('service_role', 'public.get_dashboard_analytics(date, date)', 'EXECUTE'),
     'service_role can execute dashboard analytics'
 );
@@ -124,6 +132,11 @@ SELECT ok(
 SELECT ok(
     has_function_privilege('service_role', 'public.get_dashboard_follow_up_analytics(date, date)', 'EXECUTE'),
     'service_role can execute follow-up analytics'
+);
+SELECT ok(
+    has_function_privilege('service_role', 'public.normalize_discovery_source(text)', 'EXECUTE')
+      AND has_function_privilege('service_role', 'public.get_dashboard_discovery_source_performance(date, date)', 'EXECUTE'),
+    'service_role can execute source analytics functions'
 );
 SELECT ok(
     NOT has_function_privilege('anon', 'public.get_dashboard_analytics(date, date)', 'EXECUTE')
@@ -141,6 +154,13 @@ SELECT ok(
     NOT has_function_privilege('anon', 'public.get_dashboard_follow_up_analytics(date, date)', 'EXECUTE')
       AND NOT has_function_privilege('authenticated', 'public.get_dashboard_follow_up_analytics(date, date)', 'EXECUTE'),
     'client roles cannot execute follow-up analytics directly'
+);
+SELECT ok(
+    NOT has_function_privilege('anon', 'public.normalize_discovery_source(text)', 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', 'public.normalize_discovery_source(text)', 'EXECUTE')
+      AND NOT has_function_privilege('anon', 'public.get_dashboard_discovery_source_performance(date, date)', 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', 'public.get_dashboard_discovery_source_performance(date, date)', 'EXECUTE'),
+    'client roles cannot execute source analytics functions directly'
 );
 
 INSERT INTO public.users (id, full_name, email, password_hash, role)
@@ -478,6 +498,101 @@ SELECT ok(
     ),
     'discovery sources are canonicalized and unknown values do not expose free text'
 );
+SELECT is(
+    public.normalize_discovery_source('TikTok'),
+    'Social Media',
+    'social network aliases map to the canonical social media category'
+);
+SELECT is(
+    public.normalize_discovery_source('word-of-mouth'),
+    'Friend',
+    'word-of-mouth aliases map to Friend'
+);
+SELECT is(
+    public.normalize_discovery_source('Relative'),
+    'Family member',
+    'relative aliases map to Family member'
+);
+SELECT is(
+    public.normalize_discovery_source('Google Search'),
+    'Online Search',
+    'search engine aliases map to Online Search'
+);
+SELECT is(
+    public.normalize_discovery_source('Poster'),
+    'Billboard/poster',
+    'poster aliases map to Billboard/poster'
+);
+SELECT is(
+    public.normalize_discovery_source('   '),
+    'Not specified',
+    'blank source values map to Not specified'
+);
+SELECT is(
+    public.normalize_discovery_source('guest@example.org'),
+    'Other / unrecognized',
+    'unrecognized source values are grouped without echoing free text'
+);
+SELECT is(
+    jsonb_array_length(
+        (SELECT result #> '{current,discoverySourcePerformance}' FROM dashboard_analytics_test_result)
+    ),
+    7,
+    'source performance includes all canonical categories, including empty ones'
+);
+SELECT ok(
+    (
+        SELECT
+            SUM((source ->> 'submissions')::BIGINT)
+                = (result #>> '{current,submissions}')::BIGINT
+            AND BOOL_AND(
+                source ->> 'submissions'
+                = (
+                    SELECT item ->> 'count'
+                    FROM jsonb_array_elements(result #> '{current,discoverySources}') AS breakdown(item)
+                    WHERE item ->> 'source' = source ->> 'source'
+                )
+            )
+        FROM dashboard_analytics_test_result
+        CROSS JOIN LATERAL jsonb_array_elements(
+            result #> '{current,discoverySourcePerformance}'
+        ) AS performance(source)
+        GROUP BY result
+    ),
+    'source-level submission totals reconcile with the dashboard and source breakdown'
+);
+SELECT ok(
+    (
+        SELECT source ->> 'submissions' = '1'
+            AND source ->> 'onTime' = '1'
+            AND source ->> 'eligible' = '1'
+            AND source ->> 'coveragePercent' = '100.0'
+            AND source ->> 'attemptedSubmissions' = '1'
+            AND source ->> 'connectedSubmissions' = '1'
+            AND source ->> 'connectedPercent' = '100.0'
+        FROM dashboard_analytics_test_result
+        CROSS JOIN LATERAL jsonb_array_elements(
+            result #> '{current,discoverySourcePerformance}'
+        ) AS performance(source)
+        WHERE source ->> 'source' = 'Friend'
+    ),
+    'source-level SLA and connected rates use their defined denominators'
+);
+SELECT ok(
+    (
+        SELECT source ->> 'submissions' = '1'
+            AND source ->> 'attemptedSubmissions' = '1'
+            AND source ->> 'connectedSubmissions' = '0'
+            AND source ->> 'connectedPercent' = '0.0'
+            AND result::TEXT !~* 'guest@example.org'
+        FROM dashboard_analytics_test_result
+        CROSS JOIN LATERAL jsonb_array_elements(
+            result #> '{current,discoverySourcePerformance}'
+        ) AS performance(source)
+        WHERE source ->> 'source' = 'Other / unrecognized'
+    ),
+    'unknown sources remain private and unsuccessful attempts are not connected outcomes'
+);
 SELECT ok(
     (
         SELECT result #> '{current,membershipInterest}' @>
@@ -517,10 +632,24 @@ SELECT ok(
 );
 SELECT ok(
     (
-        SELECT result #> '{current,discoverySources}' = '[]'::JSONB
+        SELECT jsonb_array_length(result #> '{current,discoverySources}') = 7
+            AND jsonb_array_length(result #> '{current,discoverySourcePerformance}') = 7
+            AND COALESCE(
+                (
+                    SELECT BOOL_AND(
+                        (source ->> 'submissions')::BIGINT = 0
+                        AND source -> 'coveragePercent' = 'null'::JSONB
+                        AND source -> 'connectedPercent' = 'null'::JSONB
+                    )
+                    FROM jsonb_array_elements(
+                        result #> '{current,discoverySourcePerformance}'
+                    ) AS performance(source)
+                ),
+                FALSE
+            )
         FROM dashboard_analytics_empty_test_result
     ),
-    'empty date ranges return an empty discovery-source aggregate'
+    'empty date ranges retain zero-filled source categories and omit undefined rates'
 );
 SELECT ok(
     (
