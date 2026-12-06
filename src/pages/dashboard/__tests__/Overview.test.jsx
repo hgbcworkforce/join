@@ -45,7 +45,7 @@ describe('dashboard overview', () => {
 
     expect(await screen.findByText('Jordan Example')).toBeInTheDocument();
     expect(screen.queryByTestId('metrics-cards')).not.toBeInTheDocument();
-    expect(mockGet).toHaveBeenCalledWith('/first-timers?page=1&limit=7');
+    expect(mockGet).toHaveBeenCalledWith('/first-timers?page=1&limit=5');
   });
 
   it('shows metrics and the empty state to an administrator when no submissions exist', async () => {

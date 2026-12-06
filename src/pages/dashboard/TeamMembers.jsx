@@ -151,7 +151,7 @@ const TeamMembers = () => {
     const normalizedRole = role.toLowerCase();
     const clean = normalizedRole.replace(/_/g, ' ');
     if (normalizedRole === USER_ROLE.ADMIN) return 'Administrator';
-    if (normalizedRole === USER_ROLE.PASTOR) return 'Pastor';
+    if (normalizedRole === USER_ROLE.PASTOR) return 'Pastor / Minister';
     if (normalizedRole === USER_ROLE.TEAM_MEMBER) return 'Team Member';
     return clean.charAt(0).toUpperCase() + clean.slice(1);
   };

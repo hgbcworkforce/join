@@ -14,8 +14,7 @@ const Overview = () => {
     const fetchData = async () => {
       setLoading(true);
       try {
-        // Updated API call within useEffect
-        const res = await API.get('/first-timers?page=1&limit=5'); // Changed limit to 7
+        const res = await API.get('/first-timers?page=1&limit=5');
         setData(res.data.data);
       } catch (error) {
         console.error("Fetch failed", error);
