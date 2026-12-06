@@ -81,6 +81,11 @@ const createFollowUpNoteSchema = z.object({
   contactMethod: z.enum(["phone", "whatsapp", "in_person", "email"]),
   outcome: z.enum(["reached", "no_answer", "message_left", "callback_requested", "not_interested", "other"]),
 }).strict();
+const engagementEventSchema = z.object({
+  eventType: z.enum(["return_visit", "connected_with_team", "formal_member"]),
+  occurredAt: z.string().datetime({ offset: true }),
+}).strict();
+const engagementEventSelect = "id, event_type, occurred_at, recorded_at, recorded_by, actor:users!guest_engagement_events_recorded_by_fkey(id, full_name)";
 
 const mapFollowUpNote = (row, fallbackAuthor = null) => ({
   id: row.id,
@@ -92,6 +97,18 @@ const mapFollowUpNote = (row, fallbackAuthor = null) => ({
     ? { id: row.user.id, fullName: row.user.full_name }
     : fallbackAuthor
       ? { id: fallbackAuthor.id, fullName: fallbackAuthor.name }
+      : null,
+});
+
+const mapEngagementEvent = (row, fallbackActor = null) => ({
+  id: row.id,
+  eventType: row.event_type,
+  occurredAt: row.occurred_at,
+  recordedAt: row.recorded_at,
+  recordedBy: row.actor
+    ? { id: row.actor.id, fullName: row.actor.full_name }
+    : fallbackActor
+      ? { id: fallbackActor.id, fullName: fallbackActor.name }
       : null,
 });
 
@@ -316,7 +333,7 @@ export const getFirstTimerById = async (req, res, next) => {
 const getAccessibleFirstTimer = async (id, user) => {
   let query = supabase
     .from("first_timers")
-    .select("id")
+    .select("id, created_at")
     .eq("id", id);
 
   if (user.role === USER_ROLE.TEAM_MEMBER) {
@@ -399,6 +416,100 @@ export const createFollowUpNote = async (req, res, next) => {
       success: true,
       message: "Follow-up interaction recorded successfully.",
       data: mapFollowUpNote(data, req.user),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getEngagementEvents = async (req, res, next) => {
+  try {
+    const submission = await getAccessibleFirstTimer(req.params.id, req.user);
+    if (!submission) {
+      return res.status(404).json({
+        success: false,
+        message: "First timer record not found.",
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("guest_engagement_events")
+      .select(engagementEventSelect)
+      .eq("first_timer_id", req.params.id)
+      .order("occurred_at", { ascending: true })
+      .order("recorded_at", { ascending: true })
+      .order("id", { ascending: true });
+
+    if (error) throw error;
+
+    return res.status(200).json({
+      success: true,
+      data: (data || []).map((event) => mapEngagementEvent(event)),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createEngagementEvent = async (req, res, next) => {
+  try {
+    const validation = engagementEventSchema.safeParse(req.body);
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: validation.error.issues[0].message,
+      });
+    }
+
+    const submission = await getAccessibleFirstTimer(req.params.id, req.user);
+    if (!submission) {
+      return res.status(404).json({
+        success: false,
+        message: "First timer record not found.",
+      });
+    }
+
+    if (
+      validation.data.eventType === "formal_member" &&
+      req.user.role === USER_ROLE.TEAM_MEMBER
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Only pastors and administrators can confirm formal membership.",
+      });
+    }
+
+    const occurredAt = new Date(validation.data.occurredAt);
+    if (occurredAt.getTime() <= new Date(submission.created_at).getTime()) {
+      return res.status(400).json({
+        success: false,
+        message: "Engagement events must occur after the submission.",
+      });
+    }
+    if (occurredAt.getTime() > Date.now()) {
+      return res.status(400).json({
+        success: false,
+        message: "Engagement events cannot be dated in the future.",
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("guest_engagement_events")
+      .insert([{
+        first_timer_id: req.params.id,
+        event_type: validation.data.eventType,
+        occurred_at: occurredAt.toISOString(),
+        recorded_by: req.user.id,
+      }])
+      .select(engagementEventSelect)
+      .single();
+
+    if (error) throw error;
+
+    return res.status(201).json({
+      success: true,
+      message: "Engagement event recorded successfully.",
+      data: mapEngagementEvent(data, req.user),
     });
   } catch (error) {
     next(error);

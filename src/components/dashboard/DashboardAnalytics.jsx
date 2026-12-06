@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import API from "../../api/axios";
 import DiscoverySourceChart from "./DiscoverySourceChart";
+import EngagementJourneyFunnel from "./EngagementJourneyFunnel";
 import MembershipInterestChart from "./MembershipInterestChart";
 import MetricsCards from "./MetricsCards";
 import FollowUpBacklog from "./FollowUpBacklog";
@@ -26,6 +27,13 @@ const membershipInterestResponses = [
   "more_info",
   "not_now",
   "no_response",
+];
+const engagementJourneyStages = [
+  "submitted",
+  "first_contact_attempted",
+  "return_visit",
+  "connected_with_team",
+  "formal_member",
 ];
 
 const getLagosDate = (date) => {
@@ -196,6 +204,54 @@ const hasValidMembershipInterest = (responses, submissionCount) => (
   responses.reduce((total, item) => total + item.count, 0) === submissionCount
 );
 
+const hasValidEngagementJourney = (journey, dateRange) => {
+  if (
+    journey?.timezone !== "Africa/Lagos" ||
+    journey.observationWindowDays !== 90 ||
+    journey.rateDenominator !== "mature_cohort_submissions" ||
+    !Array.isArray(journey.cohorts)
+  ) {
+    return false;
+  }
+
+  const firstCohortMonth = `${dateRange.startDate.slice(0, 7)}-01`;
+  const lastCohortMonth = `${dateRange.endDate.slice(0, 7)}-01`;
+  let previousCohortMonth = "";
+
+  return journey.cohorts.every((cohort) => {
+    if (
+      !/^\d{4}-\d{2}-01$/.test(cohort?.cohortStartDate) ||
+      cohort.cohortStartDate < firstCohortMonth ||
+      cohort.cohortStartDate > lastCohortMonth ||
+      cohort.cohortStartDate <= previousCohortMonth ||
+      !Number.isInteger(cohort.submissions) ||
+      cohort.submissions <= 0 ||
+      typeof cohort.complete !== "boolean" ||
+      !Array.isArray(cohort.stages) ||
+      cohort.stages.length !== engagementJourneyStages.length
+    ) {
+      return false;
+    }
+
+    previousCohortMonth = cohort.cohortStartDate;
+
+    return cohort.stages.every((stage, index) => (
+      stage?.stage === engagementJourneyStages[index] &&
+      typeof stage.label === "string" &&
+      Number.isInteger(stage.reached) &&
+      stage.reached >= 0 &&
+      stage.reached <= cohort.submissions &&
+      (cohort.complete
+        ? stage.denominator === cohort.submissions &&
+          Number.isFinite(stage.percent) &&
+          stage.percent >= 0 &&
+          stage.percent <= 100 &&
+          Math.abs(stage.percent - (stage.reached * 100 / stage.denominator)) <= 0.051
+        : stage.denominator === null && stage.percent === null)
+    ));
+  });
+};
+
 const isValidAnalytics = (analytics, dateRange) => (
   analytics &&
   analytics.period?.startDate === dateRange.startDate &&
@@ -242,6 +298,7 @@ const isValidAnalytics = (analytics, dateRange) => (
     analytics.current.membershipInterest,
     analytics.current.submissions
   ) &&
+  hasValidEngagementJourney(analytics.engagementJourney, dateRange) &&
   hasValidSubmissionTrend(analytics.submissionTrend, dateRange, analytics.current.submissions) &&
   (analytics.current.medianResponseMinutes === null ||
     (Number.isFinite(analytics.current.medianResponseMinutes) &&
@@ -390,6 +447,7 @@ const DashboardAnalytics = () => {
             responses={analytics.current.membershipInterest}
             totalSubmissions={analytics.current.submissions}
           />
+          <EngagementJourneyFunnel journey={analytics.engagementJourney} />
           <FollowUpBacklog
             ageBands={analytics.current.pendingAgeBands}
             pendingCount={analytics.current.pendingFollowUps}

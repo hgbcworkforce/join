@@ -613,6 +613,7 @@ const Submissions = () => {
           onClose={() => setSelectedSubmission(null)}
           isAdmin={isAdmin}
           canUpdateFollowUp={canUpdateFollowUp}
+          canConfirmFormalMembership={canViewAllSubmissions}
           onToggleFollowed={handleToggleFollowed}
           onDelete={(sub) => setDeleteModalSubmission(sub)}
         />

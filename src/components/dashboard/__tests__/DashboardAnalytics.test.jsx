@@ -97,6 +97,12 @@ const makeAnalytics = (submissions = 2, dateRange) => {
       total: submissions,
       buckets,
     },
+    engagementJourney: {
+      timezone: "Africa/Lagos",
+      observationWindowDays: 90,
+      rateDenominator: "mature_cohort_submissions",
+      cohorts: [],
+    },
     previous: { submissions: 1 },
   };
 };
@@ -121,6 +127,7 @@ describe("dashboard analytics", () => {
     expect(screen.getByText("Reporting timezone: Africa/Lagos")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Discovery Source Performance" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Membership Interest Responses" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Guest Engagement Journey" })).toBeInTheDocument();
     expect(screen.getByText("Percentages use all 2 selected-period submissions, including No response.")).toBeInTheDocument();
     expect(screen.getByText(/Source association is descriptive, not proof of causation, attendance, or membership/)).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith("/metrics", {
@@ -194,6 +201,30 @@ describe("dashboard analytics", () => {
       analytics.current.membershipInterest = [
         { response: "interested", count: 1 },
       ];
+      return Promise.resolve({ data: { data: analytics } });
+    });
+    render(<DashboardAnalytics />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Dashboard analytics are unavailable"
+    );
+  });
+
+  it("rejects engagement rates that do not match the cohort denominator", async () => {
+    mockGet.mockImplementation((_path, { params }) => {
+      const analytics = makeAnalytics(2, params);
+      analytics.engagementJourney.cohorts = [{
+        cohortStartDate: `${params.startDate.slice(0, 7)}-01`,
+        submissions: 2,
+        complete: true,
+        stages: [
+          { stage: "submitted", label: "Submitted", reached: 2, denominator: 2, percent: 100 },
+          { stage: "first_contact_attempted", label: "First contact attempted", reached: 1, denominator: 2, percent: 50 },
+          { stage: "return_visit", label: "Returned for another service", reached: 1, denominator: 2, percent: 50 },
+          { stage: "connected_with_team", label: "Connected with a follow-up team", reached: 0, denominator: 2, percent: 100 },
+          { stage: "formal_member", label: "Formal member", reached: 0, denominator: 2, percent: 0 },
+        ],
+      }];
       return Promise.resolve({ data: { data: analytics } });
     });
     render(<DashboardAnalytics />);
