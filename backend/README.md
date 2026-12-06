@@ -142,7 +142,20 @@ The query should return no rows. Then use only the public anon key from a non-pr
 
 ### Dashboard metrics
 
-The dashboard metrics endpoint aggregates totals, follow-up counts, and discovery sources in PostgreSQL, avoiding the submissions endpoint's page size and REST row limit. The daily count uses the `Africa/Lagos` calendar day, from local midnight up to (but excluding) the following local midnight. Because the retention job deletes records after 13 months, these metrics only reflect records still within that retention period. Apply `../supabase/migrations/20261130000000_add_dashboard_metrics.sql` to existing databases before deploying the backend. If the endpoint is unavailable, the dashboard displays an explicit unavailable state instead of presenting partial totals.
+`GET /api/metrics?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` returns aggregate-only analytics for the inclusive date range in `Africa/Lagos`. Date boundaries are local midnight through (but excluding) midnight after `endDate`. Both query parameters must be supplied together; if omitted, the endpoint defaults to the latest 30 calendar days. The response includes the immediately preceding period of equal length for comparison.
+
+The analytics query runs in PostgreSQL and does not fetch paginated submission records. Its metric definitions are:
+
+| Metric | Definition |
+| --- | --- |
+| New submissions | Submissions whose `created_at` falls in the selected local-date range. |
+| Pending follow-ups | Selected-period submissions whose current follow-up status is `pending`. This is a period cohort, not the full current backlog. |
+| Follow-up coverage | Selected-period submissions with at least one associated follow-up note, divided by all submissions in that period. A note records an interaction/attempt; no response-time SLA is implied. |
+| Median response time | Median minutes from submission to its earliest associated follow-up note, among submissions with a note. |
+| Discovery source | Selected-period submissions grouped by the canonical labels used in the intake form; blank values are “Not specified” and unknown values are “Other / unrecognized” so arbitrary text is never echoed in analytics. |
+| Membership interest | Selected-period responses grouped by `interested`, `more_info`, `not_now`, or `no_response`. This is not a measure of membership. |
+
+Return visits, integration, and formal membership are not returned because the database does not record those events. In particular, the `integrated` follow-up status is not treated as proof of integration or membership. Only pastors and administrators can access the endpoint; its response contains aggregate counts and no guest or staff identifiers or free-text notes. Retention limits these metrics to records still within the 13-month period. Apply `../supabase/migrations/20261206120000_add_dashboard_analytics.sql` before deploying the updated backend. If the endpoint is unavailable, the dashboard displays an explicit error rather than presenting partial totals.
 
 ### Privacy, data use, and retention
 
@@ -198,5 +211,5 @@ Public account signup is disabled. Administrators provision staff accounts throu
 - `PATCH /api/first-timers/:id` — Update status / assigned team member
 - `DELETE /api/first-timers/:id` — Delete a first-timer submission (admin only)
 - `GET /api/first-timers/export` — Download submissions as CSV
-- `GET /api/metrics` — Aggregated metrics for dashboard cards
+- `GET /api/metrics?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` — Aggregate-only analytics for a shared reporting period
 - `GET /api/auth/me` — Current logged-in user profile
