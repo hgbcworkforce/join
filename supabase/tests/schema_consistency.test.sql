@@ -2,7 +2,7 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 
-SELECT plan(38);
+SELECT plan(51);
 
 SELECT ok(to_regclass('public.users') IS NOT NULL, 'users table exists');
 SELECT ok(to_regclass('public.first_timers') IS NOT NULL, 'first_timers table exists');
@@ -101,13 +101,33 @@ SELECT ok(
     'period-based dashboard analytics function exists'
 );
 SELECT ok(
+    to_regprocedure('public.get_dashboard_submission_trend(date, date)') IS NOT NULL,
+    'submission trend aggregation function exists'
+);
+SELECT ok(
+    to_regprocedure('public.get_dashboard_analytics_with_trend(date, date)') IS NOT NULL,
+    'combined dashboard analytics function exists'
+);
+SELECT ok(
     has_function_privilege('service_role', 'public.get_dashboard_analytics(date, date)', 'EXECUTE'),
     'service_role can execute dashboard analytics'
+);
+SELECT ok(
+    has_function_privilege('service_role', 'public.get_dashboard_submission_trend(date, date)', 'EXECUTE')
+      AND has_function_privilege('service_role', 'public.get_dashboard_analytics_with_trend(date, date)', 'EXECUTE'),
+    'service_role can execute trend and combined analytics functions'
 );
 SELECT ok(
     NOT has_function_privilege('anon', 'public.get_dashboard_analytics(date, date)', 'EXECUTE')
       AND NOT has_function_privilege('authenticated', 'public.get_dashboard_analytics(date, date)', 'EXECUTE'),
     'client roles cannot execute dashboard analytics directly'
+);
+SELECT ok(
+    NOT has_function_privilege('anon', 'public.get_dashboard_submission_trend(date, date)', 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', 'public.get_dashboard_submission_trend(date, date)', 'EXECUTE')
+      AND NOT has_function_privilege('anon', 'public.get_dashboard_analytics_with_trend(date, date)', 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', 'public.get_dashboard_analytics_with_trend(date, date)', 'EXECUTE'),
+    'client roles cannot execute trend aggregation functions directly'
 );
 
 INSERT INTO public.users (id, full_name, email, password_hash, role)
@@ -204,9 +224,15 @@ VALUES (
 );
 
 CREATE TEMP TABLE dashboard_analytics_test_result AS
-SELECT public.get_dashboard_analytics('2026-03-01', '2026-03-03') AS result;
+SELECT public.get_dashboard_analytics_with_trend('2026-03-01', '2026-03-03') AS result;
 CREATE TEMP TABLE dashboard_analytics_empty_test_result AS
 SELECT public.get_dashboard_analytics('2040-01-01', '2040-01-02') AS result;
+CREATE TEMP TABLE dashboard_trend_week_test_result AS
+SELECT public.get_dashboard_submission_trend('2026-03-01', '2026-05-31') AS result;
+CREATE TEMP TABLE dashboard_trend_month_test_result AS
+SELECT public.get_dashboard_submission_trend('2025-01-01', '2026-01-01') AS result;
+CREATE TEMP TABLE dashboard_trend_empty_test_result AS
+SELECT public.get_dashboard_submission_trend('2040-01-01', '2040-01-02') AS result;
 
 SELECT is(
     (SELECT result #>> '{period,timezone}' FROM dashboard_analytics_test_result),
@@ -222,6 +248,75 @@ SELECT is(
     (SELECT result #>> '{current,submissions}' FROM dashboard_analytics_test_result),
     '3',
     'analytics includes the selected start and excludes the next local midnight'
+);
+SELECT is(
+    (SELECT result #>> '{submissionTrend,interval}' FROM dashboard_analytics_test_result),
+    'day',
+    'short reporting periods use daily trend buckets'
+);
+SELECT is(
+    (SELECT jsonb_array_length(result #> '{submissionTrend,buckets}') FROM dashboard_analytics_test_result),
+    3,
+    'daily trend includes one bucket for every selected day'
+);
+SELECT ok(
+    (
+        SELECT result #> '{submissionTrend,buckets}' @>
+            '[{"startDate":"2026-03-01","endDate":"2026-03-01","count":1,"partial":false},{"startDate":"2026-03-02","endDate":"2026-03-02","count":1,"partial":false},{"startDate":"2026-03-03","endDate":"2026-03-03","count":1,"partial":false}]'::JSONB
+        FROM dashboard_analytics_test_result
+    ),
+    'daily trend buckets follow the reporting timezone and range boundaries'
+);
+SELECT ok(
+    (
+        SELECT (result #>> '{submissionTrend,total}')::BIGINT
+            = (result #>> '{current,submissions}')::BIGINT
+        FROM dashboard_analytics_test_result
+    ),
+    'daily trend totals reconcile with the selected-period KPI'
+);
+SELECT ok(
+    (
+        SELECT result #>> '{interval}' = 'week'
+            AND jsonb_array_length(result -> 'buckets') = 14
+        FROM dashboard_trend_week_test_result
+    ),
+    'periods from 91 to 365 days use zero-filled weekly buckets'
+);
+SELECT ok(
+    (
+        SELECT result -> 'buckets' @>
+            '[{"startDate":"2026-03-01","endDate":"2026-03-01","count":1,"partial":true},{"startDate":"2026-03-02","endDate":"2026-03-08","count":3,"partial":false}]'::JSONB
+        FROM dashboard_trend_week_test_result
+    ),
+    'weekly buckets start Monday and mark a clipped first week partial'
+);
+SELECT is(
+    (SELECT (result ->> 'total')::BIGINT FROM dashboard_trend_week_test_result),
+    4::BIGINT,
+    'weekly trend counts reconcile across multiple calendar weeks'
+);
+SELECT ok(
+    (
+        SELECT result ->> 'interval' = 'month'
+            AND jsonb_array_length(result -> 'buckets') = 13
+        FROM dashboard_trend_month_test_result
+    ),
+    'periods longer than 365 days use monthly buckets'
+);
+SELECT ok(
+    (
+        SELECT jsonb_array_length(result -> 'buckets') = 2
+            AND COALESCE(
+                (
+                    SELECT BOOL_AND((bucket ->> 'count')::BIGINT = 0)
+                    FROM jsonb_array_elements(result -> 'buckets') AS buckets(bucket)
+                ),
+                FALSE
+            )
+        FROM dashboard_trend_empty_test_result
+    ),
+    'empty daily periods retain every selected date as a zero-count bucket'
 );
 SELECT is(
     (SELECT result #>> '{current,pendingFollowUps}' FROM dashboard_analytics_test_result),
