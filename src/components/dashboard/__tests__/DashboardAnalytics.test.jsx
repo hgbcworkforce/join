@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardAnalytics from "../DashboardAnalytics";
@@ -9,24 +9,53 @@ vi.mock("../../../api/axios", () => ({
   default: { get: mockGet },
 }));
 
-const makeAnalytics = (submissions = 2, dateRange) => ({
-  period: {
-    startDate: dateRange?.startDate || "2026-03-01",
-    endDate: dateRange?.endDate || "2026-03-31",
-    previousStartDate: "2026-01-29",
-    previousEndDate: "2026-02-28",
-    timezone: "Africa/Lagos",
-  },
-  current: {
-    submissions,
-    pendingFollowUps: 1,
-    followUpCoverage: { covered: submissions ? 1 : 0, eligible: submissions, percent: submissions ? 50 : 0 },
-    medianResponseMinutes: 60,
-    discoverySources: [{ source: "Friend", count: submissions }],
-    membershipInterest: [{ response: "interested", count: submissions }],
-  },
-  previous: { submissions: 1 },
-});
+const makeAnalytics = (submissions = 2, dateRange) => {
+  const startDate = dateRange?.startDate || "2026-03-01";
+  const endDate = dateRange?.endDate || "2026-03-31";
+  const buckets = [];
+  const bucketDate = new Date(`${startDate}T00:00:00.000Z`);
+  const finalDate = new Date(`${endDate}T00:00:00.000Z`);
+
+  while (bucketDate <= finalDate) {
+    const date = bucketDate.toISOString().slice(0, 10);
+    buckets.push({
+      startDate: date,
+      endDate: date,
+      count: buckets.length === 0 ? submissions : 0,
+      partial: false,
+    });
+    bucketDate.setUTCDate(bucketDate.getUTCDate() + 1);
+  }
+
+  return {
+    period: {
+      startDate,
+      endDate,
+      previousStartDate: "2026-01-29",
+      previousEndDate: "2026-02-28",
+      timezone: "Africa/Lagos",
+    },
+    current: {
+      submissions,
+      pendingFollowUps: submissions ? 1 : 0,
+      followUpCoverage: {
+        covered: submissions ? 1 : 0,
+        eligible: submissions,
+        percent: submissions ? 50 : 0,
+      },
+      medianResponseMinutes: submissions ? 60 : null,
+      discoverySources: submissions ? [{ source: "Friend", count: submissions }] : [],
+      membershipInterest: submissions ? [{ response: "interested", count: submissions }] : [],
+    },
+    submissionTrend: {
+      interval: "day",
+      timezone: "Africa/Lagos",
+      total: submissions,
+      buckets,
+    },
+    previous: { submissions: 1 },
+  };
+};
 
 describe("dashboard analytics", () => {
   beforeEach(() => {
@@ -41,6 +70,7 @@ describe("dashboard analytics", () => {
     render(<DashboardAnalytics />);
 
     expect(await screen.findByText("New Submissions")).toBeInTheDocument();
+    expect(screen.getByText("daily totals · Africa/Lagos · zero-count buckets included")).toBeInTheDocument();
     expect(screen.getByText("Reporting timezone: Africa/Lagos")).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith("/metrics", {
       params: {
@@ -78,7 +108,7 @@ describe("dashboard analytics", () => {
     render(<DashboardAnalytics />);
 
     expect(await screen.findByRole("status")).toHaveTextContent("No submissions were recorded");
-    expect(screen.getByText("0")).toBeInTheDocument();
+    expect(within(screen.getByText("New Submissions").parentElement).getByText("0")).toBeInTheDocument();
   });
 
   it("shows a clear error state when analytics are unavailable", async () => {

@@ -71,7 +71,7 @@ export const getDashboardMetrics = async (req, res, next) => {
       });
     }
 
-    const { data, error } = await supabase.rpc("get_dashboard_analytics", {
+    const { data, error } = await supabase.rpc("get_dashboard_analytics_with_trend", {
       p_start_date: startDate,
       p_end_date: endDate,
     });
@@ -83,7 +83,8 @@ export const getDashboardMetrics = async (req, res, next) => {
       Array.isArray(data) ||
       !data.period ||
       !data.current ||
-      !data.previous
+      !data.previous ||
+      !data.submissionTrend
     ) {
       throw new Error("Dashboard analytics query returned an invalid result.");
     }

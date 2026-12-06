@@ -75,6 +75,15 @@ const metricsRpcData = {
     membershipInterest: [{ response: "interested", count: 2 }],
   },
   previous: { submissions: 1 },
+  submissionTrend: {
+    interval: "day",
+    timezone: "Africa/Lagos",
+    total: 2,
+    buckets: [
+      { startDate: "2026-03-01", endDate: "2026-03-01", count: 1, partial: false },
+      { startDate: "2026-03-02", endDate: "2026-03-02", count: 1, partial: false },
+    ],
+  },
 };
 const makeQuery = (table) => {
   let action = "select";
@@ -208,7 +217,7 @@ before(async () => {
   originalRpc = supabase.rpc;
   supabase.from = (table) => makeQuery(table);
   supabase.rpc = (functionName, parameters) => {
-    assert.equal(functionName, "get_dashboard_analytics");
+    assert.equal(functionName, "get_dashboard_analytics_with_trend");
     metricsRpcParameters = parameters;
     return Promise.resolve({
       data: metricsRpcError ? null : metricsRpcData,
@@ -621,7 +630,8 @@ test("pastors have oversight access while administrators retain account and expo
     assert.equal(payload.data.current.submissions, 2);
     assert.equal(payload.data.current.followUpCoverage.percent, 50);
     assert.equal(payload.data.period.timezone, "Africa/Lagos");
-    assert.deepEqual(Object.keys(payload.data).sort(), ["current", "period", "previous"]);
+    assert.deepEqual(Object.keys(payload.data).sort(), ["current", "period", "previous", "submissionTrend"]);
+    assert.equal(payload.data.submissionTrend.total, payload.data.current.submissions);
     assert.doesNotMatch(JSON.stringify(payload.data), /full_name|phone_number|email|residence_address|prayer_requests|note/i);
   });
 

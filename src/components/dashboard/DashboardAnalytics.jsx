@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import API from "../../api/axios";
 import MetricsCards from "./MetricsCards";
+import SubmissionTrendChart from "./SubmissionTrendChart";
 
 const getLagosDate = (date) => {
   const parts = Object.fromEntries(
@@ -38,6 +39,54 @@ const hasValidBreakdown = (items, valueKey, submissionCount) => (
   items.reduce((total, item) => total + item.count, 0) === submissionCount
 );
 
+const addCalendarDays = (date, days) => {
+  const nextDate = new Date(`${date}T00:00:00.000Z`);
+  nextDate.setUTCDate(nextDate.getUTCDate() + days);
+  return nextDate.toISOString().slice(0, 10);
+};
+
+const hasValidSubmissionTrend = (trend, dateRange, submissionCount) => {
+  if (
+    !trend ||
+    !["day", "week", "month"].includes(trend.interval) ||
+    trend.timezone !== "Africa/Lagos" ||
+    trend.total !== submissionCount ||
+    !Array.isArray(trend.buckets) ||
+    trend.buckets.length === 0
+  ) {
+    return false;
+  }
+
+  const rangeDays = (
+    Date.parse(`${dateRange.endDate}T00:00:00.000Z`) -
+    Date.parse(`${dateRange.startDate}T00:00:00.000Z`)
+  ) / 86_400_000 + 1;
+  const expectedInterval = rangeDays <= 90 ? "day" : rangeDays <= 365 ? "week" : "month";
+  if (trend.interval !== expectedInterval) return false;
+
+  const hasValidBuckets = trend.buckets.every((bucket) => (
+    /^\d{4}-\d{2}-\d{2}$/.test(bucket.startDate) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(bucket.endDate) &&
+    bucket.startDate <= bucket.endDate &&
+    Number.isInteger(bucket.count) &&
+    bucket.count >= 0 &&
+    typeof bucket.partial === "boolean"
+  ));
+  if (!hasValidBuckets) return false;
+
+  const bucketsAreContiguous = trend.buckets.every((bucket, index) => (
+    index === 0
+      ? bucket.startDate === dateRange.startDate
+      : bucket.startDate === addCalendarDays(trend.buckets[index - 1].endDate, 1)
+  ));
+
+  return (
+    bucketsAreContiguous &&
+    trend.buckets.at(-1).endDate === dateRange.endDate &&
+    trend.buckets.reduce((total, bucket) => total + bucket.count, 0) === submissionCount
+  );
+};
+
 const isValidAnalytics = (analytics, dateRange) => (
   analytics &&
   analytics.period?.startDate === dateRange.startDate &&
@@ -56,6 +105,7 @@ const isValidAnalytics = (analytics, dateRange) => (
   analytics.current.followUpCoverage.covered <= analytics.current.followUpCoverage.eligible &&
   hasValidBreakdown(analytics.current.discoverySources, "source", analytics.current.submissions) &&
   hasValidBreakdown(analytics.current.membershipInterest, "response", analytics.current.submissions) &&
+  hasValidSubmissionTrend(analytics.submissionTrend, dateRange, analytics.current.submissions) &&
   (analytics.current.medianResponseMinutes === null ||
     (Number.isFinite(analytics.current.medianResponseMinutes) &&
       analytics.current.medianResponseMinutes >= 0)) &&
@@ -197,6 +247,7 @@ const DashboardAnalytics = () => {
       ) : analytics ? (
         <div className="space-y-3">
           <MetricsCards analytics={analytics} />
+          <SubmissionTrendChart trend={analytics.submissionTrend} />
           {analytics.current.submissions === 0 && (
             <p className="text-sm text-slate-500" role="status">
               No submissions were recorded during this period.
