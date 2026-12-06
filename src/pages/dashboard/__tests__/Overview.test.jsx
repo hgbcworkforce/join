@@ -15,8 +15,8 @@ vi.mock('../../../context/useAuth', () => ({
   useAuth: mockUseAuth,
 }));
 
-vi.mock('../../../components/dashboard/MetricsCards', () => ({
-  default: () => <div data-testid="metrics-cards" />,
+vi.mock('../../../components/dashboard/DashboardAnalytics', () => ({
+  default: () => <div data-testid="dashboard-analytics" />,
 }));
 
 describe('dashboard overview', () => {
@@ -44,7 +44,7 @@ describe('dashboard overview', () => {
     render(<Overview />);
 
     expect(await screen.findByText('Jordan Example')).toBeInTheDocument();
-    expect(screen.queryByTestId('metrics-cards')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dashboard-analytics')).not.toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith('/first-timers?page=1&limit=5');
   });
 
@@ -55,6 +55,6 @@ describe('dashboard overview', () => {
     render(<Overview />);
 
     expect(await screen.findByText('No submissions found.')).toBeInTheDocument();
-    expect(screen.getByTestId('metrics-cards')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-analytics')).toBeInTheDocument();
   });
 });

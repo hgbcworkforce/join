@@ -53,55 +53,29 @@ const matches = (row, filters) => filters.every(({ field, operator, value }) => 
   return true;
 });
 
-const getLagosDayBounds = (asOf) => {
-  const dateParts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: "Africa/Lagos",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    })
-      .formatToParts(new Date(asOf))
-      .map(({ type, value }) => [type, value])
-  );
-  const start = Date.parse(`${dateParts.year}-${dateParts.month}-${dateParts.day}T00:00:00+01:00`);
-  return { start, end: start + 24 * 60 * 60 * 1000 };
-};
-
-const aggregateMetrics = (rows, asOf) => {
-  const { start, end } = getLagosDayBounds(asOf);
-  const discoverySourcesBreakdown = {};
-  const cutoff = new Date(asOf);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - 13);
-  const retainedRows = rows.filter((row) => new Date(row.created_at).getTime() > cutoff.getTime());
-
-  for (const row of retainedRows) {
-    const source = row.how_did_you_hear || "Not Specified";
-    discoverySourcesBreakdown[source] = (discoverySourcesBreakdown[source] || 0) + 1;
-  }
-
-  const topDiscovery = Object.entries(discoverySourcesBreakdown)
-    .sort(([sourceA, countA], [sourceB, countB]) => countB - countA || sourceA.localeCompare(sourceB))[0];
-
-  return {
-    totalSubmissions: rows.length,
-    totalAccounts: store.users.length,
-    retainedSubmissions: retainedRows.length,
-    dailySubmissions: rows.filter((row) => {
-      const createdAt = new Date(row.created_at).getTime();
-      return createdAt >= start && createdAt < end;
-    }).length,
-    followedUp: retainedRows.filter((row) => row.follow_up_status !== "pending").length,
-    followUpCompletion: retainedRows.length === 0 ? 0 : Number(((retainedRows.filter((row) => row.follow_up_status !== "pending").length / retainedRows.length) * 100).toFixed(1)),
-    topDiscoverySource: topDiscovery?.[0] || "None",
-    topDiscoveryCount: topDiscovery?.[1] || 0,
-    topDiscoveryShare: retainedRows.length === 0 ? 0 : Number((((topDiscovery?.[1] || 0) / retainedRows.length) * 100).toFixed(1)),
-    discoverySourcesBreakdown,
-  };
-};
-
-let metricsRowsFactory = null;
+let metricsRpcParameters = null;
 let metricsRpcError = null;
+const metricsRpcData = {
+  period: {
+    startDate: "2026-03-01",
+    endDate: "2026-03-31",
+    previousStartDate: "2026-01-29",
+    previousEndDate: "2026-02-28",
+    timezone: "Africa/Lagos",
+  },
+  current: {
+    submissions: 2,
+    pendingFollowUps: 1,
+    followUpCoverage: { covered: 1, eligible: 2, percent: 50 },
+    medianResponseMinutes: 60,
+    discoverySources: [
+      { source: "Friend", count: 1 },
+      { source: "Not specified", count: 1 },
+    ],
+    membershipInterest: [{ response: "interested", count: 2 }],
+  },
+  previous: { submissions: 1 },
+};
 const makeQuery = (table) => {
   let action = "select";
   let values;
@@ -234,10 +208,10 @@ before(async () => {
   originalRpc = supabase.rpc;
   supabase.from = (table) => makeQuery(table);
   supabase.rpc = (functionName, parameters) => {
-    assert.equal(functionName, "get_dashboard_metrics");
-    const rows = metricsRowsFactory ? metricsRowsFactory(parameters.p_as_of) : store.first_timers;
+    assert.equal(functionName, "get_dashboard_analytics");
+    metricsRpcParameters = parameters;
     return Promise.resolve({
-      data: metricsRpcError ? null : aggregateMetrics(rows, parameters.p_as_of),
+      data: metricsRpcError ? null : metricsRpcData,
       error: metricsRpcError,
     });
   };
@@ -633,42 +607,46 @@ test("pastors have oversight access while administrators retain account and expo
     assert.equal(assignmentResponse.status, 200);
   });
 
-  await t.test("metrics return counts based on all submissions", async () => {
-    metricsRowsFactory = (asOf) => {
-      const { start, end } = getLagosDayBounds(asOf);
-      return [
-        { created_at: new Date(start - 1).toISOString(), follow_up_status: "pending", how_did_you_hear: "Poster" },
-        { created_at: new Date(start).toISOString(), follow_up_status: "contacted", how_did_you_hear: "Friend" },
-        { created_at: new Date(end - 1).toISOString(), follow_up_status: "integrated", how_did_you_hear: "Friend" },
-        { created_at: new Date(end).toISOString(), follow_up_status: "pending", how_did_you_hear: "Poster" },
-        ...Array.from({ length: 12 }, (_, index) => ({
-          created_at: new Date(start + (index + 1) * 1000).toISOString(),
-          follow_up_status: index % 2 === 0 ? "contacted" : "pending",
-          how_did_you_hear: index < 8 ? "Friend" : null,
-        })),
-      ];
-    };
-
+  await t.test("metrics return aggregate-only data for the requested period", async () => {
     let response;
     let payload;
-    try {
-      response = await request("/metrics", { id: adminId });
-      payload = await response.json();
-    } finally {
-      metricsRowsFactory = null;
-    }
+    response = await request("/metrics?startDate=2026-03-01&endDate=2026-03-31", { id: adminId });
+    payload = await response.json();
 
     assert.equal(response.status, 200);
-    assert.equal(payload.data.totalSubmissions, 16);
-    assert.equal(payload.data.totalAccounts, store.users.length);
-    assert.equal(payload.data.retainedSubmissions, 16);
-    assert.equal(payload.data.dailySubmissions, 14);
-    assert.equal(payload.data.followedUp, 8);
-    assert.equal(payload.data.followUpCompletion, 50);
-    assert.equal(payload.data.topDiscoverySource, "Friend");
-    assert.equal(payload.data.topDiscoveryCount, 10);
-    assert.equal(payload.data.topDiscoveryShare, 62.5);
-    assert.equal(payload.data.discoverySourcesBreakdown["Not Specified"], 4);
+    assert.deepEqual(metricsRpcParameters, {
+      p_start_date: "2026-03-01",
+      p_end_date: "2026-03-31",
+    });
+    assert.equal(payload.data.current.submissions, 2);
+    assert.equal(payload.data.current.followUpCoverage.percent, 50);
+    assert.equal(payload.data.period.timezone, "Africa/Lagos");
+    assert.deepEqual(Object.keys(payload.data).sort(), ["current", "period", "previous"]);
+    assert.doesNotMatch(JSON.stringify(payload.data), /full_name|phone_number|email|residence_address|prayer_requests|note/i);
+  });
+
+  await t.test("metrics reject incomplete, invalid, and reversed date ranges", async () => {
+    for (const path of [
+      "/metrics?startDate=2026-03-01",
+      "/metrics?startDate=2026-02-30&endDate=2026-03-01",
+      "/metrics?startDate=2026-03-02&endDate=2026-03-01",
+    ]) {
+      const response = await request(path, { id: adminId });
+      assert.equal(response.status, 400, `${path} should be rejected`);
+    }
+  });
+
+  await t.test("metrics default to the latest 30 reporting dates", async () => {
+    const response = await request("/metrics", { id: adminId });
+
+    assert.equal(response.status, 200);
+    const { p_start_date: startDate, p_end_date: endDate } = metricsRpcParameters;
+    assert.match(startDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(endDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(
+      (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000,
+      29
+    );
   });
 
   await t.test("metrics database failures return an API error", async (t) => {
