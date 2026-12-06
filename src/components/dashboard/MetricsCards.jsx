@@ -1,5 +1,12 @@
 import { createElement } from "react";
-import { CalendarDays, Clock3, ClipboardList, Compass, ListChecks } from "lucide-react";
+import {
+  CalendarDays,
+  Clock3,
+  ClipboardList,
+  Compass,
+  ListChecks,
+  PhoneCall,
+} from "lucide-react";
 
 const MetricCard = ({ title, icon: Icon, iconClassName, value, detail }) => (
   <div className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
@@ -27,6 +34,7 @@ const formatComparison = (current, previous) => {
 
 const MetricsCards = ({ analytics }) => {
   const { current, previous } = analytics;
+  const { followUpCoverage, followUpOutcomes } = current;
   const topSource = [...current.discoverySources]
     .sort((left, right) => right.count - left.count || left.source.localeCompare(right.source))[0];
 
@@ -46,22 +54,29 @@ const MetricsCards = ({ analytics }) => {
       detail: "In this period; currently pending",
     },
     {
-      title: "Follow-up Coverage",
+      title: "24-hour Follow-up Coverage",
       icon: ListChecks,
       iconClassName: "bg-purple-50 text-purple-600",
-      value: `${current.followUpCoverage.percent}%`,
-      detail: `${current.followUpCoverage.covered} of ${current.followUpCoverage.eligible} submissions have an interaction`,
+      value: `${followUpCoverage.percent}%`,
+      detail: `${followUpCoverage.onTime} of ${followUpCoverage.eligible} eligible submissions met the target; ${followUpCoverage.notYetDue} not yet due`,
     },
     {
-      title: "Median Response Time",
+      title: "Median First Attempt",
       icon: Clock3,
       iconClassName: "bg-cyan-50 text-cyan-600",
       value: current.medianResponseMinutes === null
         ? "—"
         : `${current.medianResponseMinutes} min`,
       detail: current.medianResponseMinutes === null
-        ? "No recorded interactions in this period"
-        : "From submission to first recorded interaction",
+        ? "No recorded contact attempts in this period"
+        : "From submission to first logged contact attempt",
+    },
+    {
+      title: "Attempted / Connected",
+      icon: PhoneCall,
+      iconClassName: "bg-green-50 text-green-600",
+      value: `${followUpOutcomes.attemptedSubmissions} / ${followUpOutcomes.connectedSubmissions}`,
+      detail: "Unique submissions attempted / reached, callback requested, or not interested",
     },
     {
       title: "Top Discovery Source",
@@ -73,7 +88,7 @@ const MetricsCards = ({ analytics }) => {
   ];
 
   return (
-    <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 sm:gap-6">
+    <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 sm:gap-6">
       {cards.map(({ title, ...cardProps }) => (
         <MetricCard key={title} title={title} {...cardProps} />
       ))}

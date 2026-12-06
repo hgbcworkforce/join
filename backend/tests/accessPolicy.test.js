@@ -66,7 +66,14 @@ const metricsRpcData = {
   current: {
     submissions: 2,
     pendingFollowUps: 1,
-    followUpCoverage: { covered: 1, eligible: 2, percent: 50 },
+    followUpCoverage: { targetHours: 24, onTime: 1, eligible: 1, notYetDue: 1, percent: 100 },
+    followUpOutcomes: { attemptedSubmissions: 1, connectedSubmissions: 1 },
+    pendingAgeBands: [
+      { band: "under_1_day", label: "Under 1 day", count: 1 },
+      { band: "1_3_days", label: "1-3 days", count: 0 },
+      { band: "4_7_days", label: "4-7 days", count: 0 },
+      { band: "over_7_days", label: "Over 7 days", count: 0 },
+    ],
     medianResponseMinutes: 60,
     discoverySources: [
       { source: "Friend", count: 1 },
@@ -628,7 +635,13 @@ test("pastors have oversight access while administrators retain account and expo
       p_end_date: "2026-03-31",
     });
     assert.equal(payload.data.current.submissions, 2);
-    assert.equal(payload.data.current.followUpCoverage.percent, 50);
+    assert.equal(payload.data.current.followUpCoverage.percent, 100);
+    assert.equal(payload.data.current.followUpCoverage.targetHours, 24);
+    assert.equal(payload.data.current.followUpOutcomes.connectedSubmissions, 1);
+    assert.equal(
+      payload.data.current.pendingAgeBands.reduce((total, band) => total + band.count, 0),
+      payload.data.current.pendingFollowUps
+    );
     assert.equal(payload.data.period.timezone, "Africa/Lagos");
     assert.deepEqual(Object.keys(payload.data).sort(), ["current", "period", "previous", "submissionTrend"]);
     assert.equal(payload.data.submissionTrend.total, payload.data.current.submissions);

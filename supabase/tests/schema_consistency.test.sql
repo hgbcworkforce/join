@@ -2,7 +2,7 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 
-SELECT plan(51);
+SELECT plan(62);
 
 SELECT ok(to_regclass('public.users') IS NOT NULL, 'users table exists');
 SELECT ok(to_regclass('public.first_timers') IS NOT NULL, 'first_timers table exists');
@@ -109,6 +109,10 @@ SELECT ok(
     'combined dashboard analytics function exists'
 );
 SELECT ok(
+    to_regprocedure('public.get_dashboard_follow_up_analytics(date, date)') IS NOT NULL,
+    'aggregate follow-up analytics function exists'
+);
+SELECT ok(
     has_function_privilege('service_role', 'public.get_dashboard_analytics(date, date)', 'EXECUTE'),
     'service_role can execute dashboard analytics'
 );
@@ -116,6 +120,10 @@ SELECT ok(
     has_function_privilege('service_role', 'public.get_dashboard_submission_trend(date, date)', 'EXECUTE')
       AND has_function_privilege('service_role', 'public.get_dashboard_analytics_with_trend(date, date)', 'EXECUTE'),
     'service_role can execute trend and combined analytics functions'
+);
+SELECT ok(
+    has_function_privilege('service_role', 'public.get_dashboard_follow_up_analytics(date, date)', 'EXECUTE'),
+    'service_role can execute follow-up analytics'
 );
 SELECT ok(
     NOT has_function_privilege('anon', 'public.get_dashboard_analytics(date, date)', 'EXECUTE')
@@ -128,6 +136,11 @@ SELECT ok(
       AND NOT has_function_privilege('anon', 'public.get_dashboard_analytics_with_trend(date, date)', 'EXECUTE')
       AND NOT has_function_privilege('authenticated', 'public.get_dashboard_analytics_with_trend(date, date)', 'EXECUTE'),
     'client roles cannot execute trend aggregation functions directly'
+);
+SELECT ok(
+    NOT has_function_privilege('anon', 'public.get_dashboard_follow_up_analytics(date, date)', 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', 'public.get_dashboard_follow_up_analytics(date, date)', 'EXECUTE'),
+    'client roles cannot execute follow-up analytics directly'
 );
 
 INSERT INTO public.users (id, full_name, email, password_hash, role)
@@ -213,20 +226,126 @@ VALUES
 INSERT INTO public.follow_up_notes (
     id, first_timer_id, user_id, note, contact_method, outcome, created_at
 )
-VALUES (
-    '00000000-0000-4000-8000-000000000021',
-    '00000000-0000-4000-8000-000000000011',
-    '00000000-0000-4000-8000-000000000001',
-    'Test interaction',
-    'phone',
-    'no_answer',
-    '2026-03-01 01:00:00+01'
-);
+VALUES
+    (
+        '00000000-0000-4000-8000-000000000021',
+        '00000000-0000-4000-8000-000000000011',
+        '00000000-0000-4000-8000-000000000001',
+        'First contact attempt',
+        'phone',
+        'no_answer',
+        '2026-03-01 01:00:00+01'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000022',
+        '00000000-0000-4000-8000-000000000011',
+        '00000000-0000-4000-8000-000000000001',
+        'Connected on repeat attempt',
+        'phone',
+        'reached',
+        '2026-03-01 02:00:00+01'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000023',
+        '00000000-0000-4000-8000-000000000015',
+        '00000000-0000-4000-8000-000000000001',
+        'Attempt without connection',
+        'whatsapp',
+        'no_answer',
+        '2026-03-02 13:00:00+01'
+    );
+
+INSERT INTO public.first_timers (
+    id, full_name, gender, phone_number, email, residence_address, status,
+    follow_up_status, created_at
+)
+SELECT
+    fixture.id::UUID,
+    fixture.full_name,
+    'female',
+    fixture.phone_number,
+    fixture.email,
+    'Private residence',
+    'student',
+    fixture.follow_up_status::public.follow_up_status_type,
+    CURRENT_TIMESTAMP - fixture.age
+FROM (VALUES
+    ('00000000-0000-4000-8000-000000000031', 'SLA Exact Deadline', 'sla-exact@example.org', '0000000031', 'pending', INTERVAL '48 hours'),
+    ('00000000-0000-4000-8000-000000000032', 'SLA Late Attempt', 'sla-late@example.org', '0000000032', 'contacted', INTERVAL '72 hours'),
+    ('00000000-0000-4000-8000-000000000033', 'SLA Not Yet Due', 'sla-not-due@example.org', '0000000033', 'pending', INTERVAL '12 hours'),
+    ('00000000-0000-4000-8000-000000000034', 'SLA Early Attempt', 'sla-early@example.org', '0000000034', 'pending', INTERVAL '12 hours'),
+    ('00000000-0000-4000-8000-000000000035', 'Pending Age 1-3', 'age-1-3@example.org', '0000000035', 'pending', INTERVAL '48 hours'),
+    ('00000000-0000-4000-8000-000000000036', 'Pending Age 4-7', 'age-4-7@example.org', '0000000036', 'pending', INTERVAL '120 hours'),
+    ('00000000-0000-4000-8000-000000000037', 'Pending Age Exactly 7', 'age-exactly-7@example.org', '0000000037', 'pending', INTERVAL '168 hours'),
+    ('00000000-0000-4000-8000-000000000038', 'Pending Age Over 7', 'age-over-7@example.org', '0000000038', 'pending', INTERVAL '168 hours 1 second')
+) AS fixture(id, full_name, email, phone_number, follow_up_status, age);
+
+INSERT INTO public.follow_up_notes (
+    id, first_timer_id, user_id, note, contact_method, outcome, created_at
+)
+VALUES
+    (
+        '00000000-0000-4000-8000-000000000041',
+        '00000000-0000-4000-8000-000000000031',
+        '00000000-0000-4000-8000-000000000001',
+        'Attempt at the 24-hour boundary',
+        'phone',
+        'no_answer',
+        (
+            SELECT created_at + INTERVAL '24 hours'
+            FROM public.first_timers
+            WHERE id = '00000000-0000-4000-8000-000000000031'
+        )
+    ),
+    (
+        '00000000-0000-4000-8000-000000000042',
+        '00000000-0000-4000-8000-000000000032',
+        '00000000-0000-4000-8000-000000000001',
+        'Attempt one second after the deadline',
+        'phone',
+        'no_answer',
+        (
+            SELECT created_at + INTERVAL '24 hours 1 second'
+            FROM public.first_timers
+            WHERE id = '00000000-0000-4000-8000-000000000032'
+        )
+    ),
+    (
+        '00000000-0000-4000-8000-000000000043',
+        '00000000-0000-4000-8000-000000000034',
+        '00000000-0000-4000-8000-000000000001',
+        'Early connected attempt',
+        'whatsapp',
+        'callback_requested',
+        (
+            SELECT created_at + INTERVAL '1 hour'
+            FROM public.first_timers
+            WHERE id = '00000000-0000-4000-8000-000000000034'
+        )
+    ),
+    (
+        '00000000-0000-4000-8000-000000000044',
+        '00000000-0000-4000-8000-000000000035',
+        '00000000-0000-4000-8000-000000000001',
+        'Connected but outside the SLA',
+        'phone',
+        'not_interested',
+        (
+            SELECT created_at + INTERVAL '48 hours'
+            FROM public.first_timers
+            WHERE id = '00000000-0000-4000-8000-000000000035'
+        )
+    );
 
 CREATE TEMP TABLE dashboard_analytics_test_result AS
 SELECT public.get_dashboard_analytics_with_trend('2026-03-01', '2026-03-03') AS result;
 CREATE TEMP TABLE dashboard_analytics_empty_test_result AS
-SELECT public.get_dashboard_analytics('2040-01-01', '2040-01-02') AS result;
+SELECT public.get_dashboard_analytics_with_trend('2040-01-01', '2040-01-02') AS result;
+CREATE TEMP TABLE dashboard_follow_up_sla_test_result AS
+SELECT public.get_dashboard_follow_up_analytics(
+    (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE - 10,
+    (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::DATE
+) AS result;
 CREATE TEMP TABLE dashboard_trend_week_test_result AS
 SELECT public.get_dashboard_submission_trend('2026-03-01', '2026-05-31') AS result;
 CREATE TEMP TABLE dashboard_trend_month_test_result AS
@@ -324,9 +443,9 @@ SELECT is(
     'pending follow-ups count only currently pending submissions in the selected cohort'
 );
 SELECT is(
-    (SELECT result #>> '{current,followUpCoverage,covered}' FROM dashboard_analytics_test_result),
-    '1',
-    'follow-up coverage counts submissions with a recorded interaction'
+    (SELECT result #>> '{current,followUpCoverage,onTime}' FROM dashboard_analytics_test_result),
+    '2',
+    'follow-up coverage counts distinct submissions with a first attempt inside the SLA'
 );
 SELECT is(
     (SELECT result #>> '{current,followUpCoverage,eligible}' FROM dashboard_analytics_test_result),
@@ -335,8 +454,16 @@ SELECT is(
 );
 SELECT is(
     (SELECT (result #>> '{current,followUpCoverage,percent}')::NUMERIC FROM dashboard_analytics_test_result),
-    33.3::NUMERIC,
-    'follow-up coverage uses the documented numerator and denominator'
+    66.7::NUMERIC,
+    'follow-up coverage uses the SLA numerator and eligible denominator'
+);
+SELECT ok(
+    (
+        SELECT (result #>> '{current,followUpOutcomes,attemptedSubmissions}')::BIGINT = 2
+            AND (result #>> '{current,followUpOutcomes,connectedSubmissions}')::BIGINT = 1
+        FROM dashboard_analytics_test_result
+    ),
+    'repeat attempts count once per submission and connected outcomes remain distinct'
 );
 SELECT is(
     (SELECT (result #>> '{current,medianResponseMinutes}')::NUMERIC FROM dashboard_analytics_test_result),
@@ -394,6 +521,57 @@ SELECT ok(
         FROM dashboard_analytics_empty_test_result
     ),
     'empty date ranges return an empty discovery-source aggregate'
+);
+SELECT ok(
+    (
+        SELECT result #> '{current,followUpCoverage,targetHours}' = '24'::JSONB
+            AND (result #>> '{current,followUpCoverage,eligible}')::BIGINT = 0
+            AND (result #>> '{current,followUpCoverage,notYetDue}')::BIGINT = 0
+            AND result #> '{current,pendingAgeBands}' @>
+                '[{"band":"under_1_day","count":0},{"band":"1_3_days","count":0},{"band":"4_7_days","count":0},{"band":"over_7_days","count":0}]'::JSONB
+        FROM dashboard_analytics_empty_test_result
+    ),
+    'empty periods retain the SLA target and all zero-count backlog bands'
+);
+
+SELECT ok(
+    (
+        SELECT (result #>> '{followUpCoverage,targetHours}')::INTEGER = 24
+            AND (result #>> '{followUpCoverage,onTime}')::BIGINT = 2
+        FROM dashboard_follow_up_sla_test_result
+    ),
+    'an attempt exactly at the 24-hour deadline is on time'
+);
+SELECT is(
+    (SELECT (result #>> '{followUpCoverage,eligible}')::BIGINT FROM dashboard_follow_up_sla_test_result),
+    7::BIGINT,
+    'eligible coverage includes mature submissions and submissions already attempted'
+);
+SELECT is(
+    (SELECT (result #>> '{followUpCoverage,notYetDue}')::BIGINT FROM dashboard_follow_up_sla_test_result),
+    1::BIGINT,
+    'untouched submissions inside the SLA window are reported separately'
+);
+SELECT is(
+    (SELECT (result #>> '{followUpCoverage,percent}')::NUMERIC FROM dashboard_follow_up_sla_test_result),
+    28.6::NUMERIC,
+    'a first attempt one second after the SLA deadline is not on time'
+);
+SELECT ok(
+    (
+        SELECT (result #>> '{followUpOutcomes,attemptedSubmissions}')::BIGINT = 4
+            AND (result #>> '{followUpOutcomes,connectedSubmissions}')::BIGINT = 2
+        FROM dashboard_follow_up_sla_test_result
+    ),
+    'a connected outcome is counted separately from unsuccessful attempts'
+);
+SELECT ok(
+    (
+        SELECT result -> 'pendingAgeBands' @>
+            '[{"band":"under_1_day","count":2},{"band":"1_3_days","count":2},{"band":"4_7_days","count":2},{"band":"over_7_days","count":1}]'::JSONB
+        FROM dashboard_follow_up_sla_test_result
+    ),
+    'pending-age buckets include exact 7-day ages and separate ages over 7 days'
 );
 
 SELECT ok(

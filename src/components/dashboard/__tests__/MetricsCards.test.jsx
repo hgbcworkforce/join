@@ -13,7 +13,8 @@ const analytics = {
   current: {
     submissions: 3,
     pendingFollowUps: 1,
-    followUpCoverage: { covered: 2, eligible: 3, percent: 66.7 },
+    followUpCoverage: { targetHours: 24, onTime: 2, eligible: 3, notYetDue: 0, percent: 66.7 },
+    followUpOutcomes: { attemptedSubmissions: 2, connectedSubmissions: 1 },
     medianResponseMinutes: 45,
     discoverySources: [{ source: "Friend", count: 2 }],
     membershipInterest: [{ response: "interested", count: 3 }],
@@ -28,10 +29,13 @@ describe("dashboard metrics cards", () => {
     expect(screen.getByText("New Submissions")).toBeInTheDocument();
     expect(screen.getByText("+50.0% vs previous period")).toBeInTheDocument();
     expect(screen.getByText("Pending Follow-ups")).toBeInTheDocument();
-    expect(screen.getByText("Follow-up Coverage")).toBeInTheDocument();
+    expect(screen.getByText("24-hour Follow-up Coverage")).toBeInTheDocument();
     expect(screen.getByText("66.7%")).toBeInTheDocument();
-    expect(screen.getByText("2 of 3 submissions have an interaction")).toBeInTheDocument();
+    expect(screen.getByText("2 of 3 eligible submissions met the target; 0 not yet due")).toBeInTheDocument();
+    expect(screen.getByText("Attempted / Connected")).toBeInTheDocument();
+    expect(screen.getByText("2 / 1")).toBeInTheDocument();
     expect(screen.getByText("45 min")).toBeInTheDocument();
+    expect(screen.getByText("Median First Attempt")).toBeInTheDocument();
     expect(screen.getByText("Friend")).toBeInTheDocument();
   });
 
@@ -44,7 +48,14 @@ describe("dashboard metrics cards", () => {
             ...analytics.current,
             submissions: 0,
             pendingFollowUps: 0,
-            followUpCoverage: { covered: 0, eligible: 0, percent: 0 },
+            followUpCoverage: {
+              targetHours: 24,
+              onTime: 0,
+              eligible: 0,
+              notYetDue: 0,
+              percent: 0,
+            },
+            followUpOutcomes: { attemptedSubmissions: 0, connectedSubmissions: 0 },
             medianResponseMinutes: null,
             discoverySources: [],
           },
@@ -53,8 +64,8 @@ describe("dashboard metrics cards", () => {
       />
     );
 
-    const responseCard = screen.getByText("Median Response Time").parentElement;
+    const responseCard = screen.getByText("Median First Attempt").parentElement;
     expect(within(responseCard).getByText("—")).toBeInTheDocument();
-    expect(responseCard).toHaveTextContent("No recorded interactions");
+    expect(responseCard).toHaveTextContent("No recorded contact attempts");
   });
 });
