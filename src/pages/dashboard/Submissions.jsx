@@ -68,15 +68,6 @@ const Submissions = () => {
     return styles[status?.toLowerCase()] || styles.other;
   };
 
-  const getInitials = (name) => {
-    if (!name) return '?';
-    const parts = name.trim().split(' ').filter(Boolean);
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase();
-    }
-    return name.slice(0, 2).toUpperCase();
-  };
-
   // Fetch Submissions Data
   const fetchData = useCallback(async () => {
     setLoading(true);
