@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import API from '../../api/axios';
 import { getMembershipInterestLabel } from '../../data/membershipInterest';
-import MetricsCards from '../../components/dashboard/MetricsCards';
+import DashboardAnalytics from '../../components/dashboard/DashboardAnalytics';
 import { useAuth } from '../../context/useAuth';
 import { USER_ROLE } from '../../../shared/userRoles.js';
 
@@ -40,11 +40,11 @@ const Overview = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4">
         <div>
           <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">Overview</h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Real-time performance and recent guest activity.</p>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Guest activity and follow-up analytics for your selected period.</p>
         </div>
       </div>
 
-      {user?.role?.toLowerCase() !== USER_ROLE.TEAM_MEMBER && <MetricsCards />}
+      {user?.role?.toLowerCase() !== USER_ROLE.TEAM_MEMBER && <DashboardAnalytics />}
 
       {/* Recent Submissions Table Section */}
       <div className="bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
