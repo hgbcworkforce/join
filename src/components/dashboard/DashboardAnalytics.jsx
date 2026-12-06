@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import API from "../../api/axios";
 import MetricsCards from "./MetricsCards";
+import FollowUpBacklog from "./FollowUpBacklog";
 import SubmissionTrendChart from "./SubmissionTrendChart";
+
+const pendingAgeBandKeys = [
+  "under_1_day",
+  "1_3_days",
+  "4_7_days",
+  "over_7_days",
+];
 
 const getLagosDate = (date) => {
   const parts = Object.fromEntries(
@@ -87,6 +95,18 @@ const hasValidSubmissionTrend = (trend, dateRange, submissionCount) => {
   );
 };
 
+const hasValidPendingAgeBands = (bands, pendingCount) => (
+  Array.isArray(bands) &&
+  bands.length === pendingAgeBandKeys.length &&
+  bands.every((band, index) => (
+    band?.band === pendingAgeBandKeys[index] &&
+    typeof band.label === "string" &&
+    Number.isInteger(band.count) &&
+    band.count >= 0
+  )) &&
+  bands.reduce((total, band) => total + band.count, 0) === pendingCount
+);
+
 const isValidAnalytics = (analytics, dateRange) => (
   analytics &&
   analytics.period?.startDate === dateRange.startDate &&
@@ -98,11 +118,31 @@ const isValidAnalytics = (analytics, dateRange) => (
   Number.isInteger(analytics.current.pendingFollowUps) &&
   analytics.current.pendingFollowUps >= 0 &&
   analytics.current.followUpCoverage &&
-  Number.isInteger(analytics.current.followUpCoverage.covered) &&
+  analytics.current.followUpCoverage.targetHours === 24 &&
+  Number.isInteger(analytics.current.followUpCoverage.onTime) &&
+  analytics.current.followUpCoverage.onTime >= 0 &&
   Number.isInteger(analytics.current.followUpCoverage.eligible) &&
+  analytics.current.followUpCoverage.eligible >= 0 &&
+  Number.isInteger(analytics.current.followUpCoverage.notYetDue) &&
+  analytics.current.followUpCoverage.notYetDue >= 0 &&
   Number.isFinite(analytics.current.followUpCoverage.percent) &&
-  analytics.current.followUpCoverage.eligible === analytics.current.submissions &&
-  analytics.current.followUpCoverage.covered <= analytics.current.followUpCoverage.eligible &&
+  analytics.current.followUpCoverage.percent >= 0 &&
+  analytics.current.followUpCoverage.percent <= 100 &&
+  analytics.current.followUpCoverage.eligible + analytics.current.followUpCoverage.notYetDue ===
+    analytics.current.submissions &&
+  analytics.current.followUpCoverage.onTime <= analytics.current.followUpCoverage.eligible &&
+  analytics.current.followUpOutcomes &&
+  Number.isInteger(analytics.current.followUpOutcomes.attemptedSubmissions) &&
+  analytics.current.followUpOutcomes.attemptedSubmissions >= 0 &&
+  Number.isInteger(analytics.current.followUpOutcomes.connectedSubmissions) &&
+  analytics.current.followUpOutcomes.connectedSubmissions >= 0 &&
+  analytics.current.followUpOutcomes.connectedSubmissions <=
+    analytics.current.followUpOutcomes.attemptedSubmissions &&
+  analytics.current.followUpOutcomes.attemptedSubmissions <= analytics.current.submissions &&
+  hasValidPendingAgeBands(
+    analytics.current.pendingAgeBands,
+    analytics.current.pendingFollowUps
+  ) &&
   hasValidBreakdown(analytics.current.discoverySources, "source", analytics.current.submissions) &&
   hasValidBreakdown(analytics.current.membershipInterest, "response", analytics.current.submissions) &&
   hasValidSubmissionTrend(analytics.submissionTrend, dateRange, analytics.current.submissions) &&
@@ -248,6 +288,10 @@ const DashboardAnalytics = () => {
         <div className="space-y-3">
           <MetricsCards analytics={analytics} />
           <SubmissionTrendChart trend={analytics.submissionTrend} />
+          <FollowUpBacklog
+            ageBands={analytics.current.pendingAgeBands}
+            pendingCount={analytics.current.pendingFollowUps}
+          />
           {analytics.current.submissions === 0 && (
             <p className="text-sm text-slate-500" role="status">
               No submissions were recorded during this period.

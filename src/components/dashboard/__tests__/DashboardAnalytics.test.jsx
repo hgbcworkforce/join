@@ -39,10 +39,22 @@ const makeAnalytics = (submissions = 2, dateRange) => {
       submissions,
       pendingFollowUps: submissions ? 1 : 0,
       followUpCoverage: {
-        covered: submissions ? 1 : 0,
-        eligible: submissions,
-        percent: submissions ? 50 : 0,
+        targetHours: 24,
+        onTime: submissions ? 1 : 0,
+        eligible: submissions ? 1 : 0,
+        notYetDue: submissions ? 1 : 0,
+        percent: submissions ? 100 : 0,
       },
+      followUpOutcomes: {
+        attemptedSubmissions: submissions ? 1 : 0,
+        connectedSubmissions: submissions ? 1 : 0,
+      },
+      pendingAgeBands: [
+        { band: "under_1_day", label: "Under 1 day", count: submissions ? 1 : 0 },
+        { band: "1_3_days", label: "1-3 days", count: 0 },
+        { band: "4_7_days", label: "4-7 days", count: 0 },
+        { band: "over_7_days", label: "Over 7 days", count: 0 },
+      ],
       medianResponseMinutes: submissions ? 60 : null,
       discoverySources: submissions ? [{ source: "Friend", count: submissions }] : [],
       membershipInterest: submissions ? [{ response: "interested", count: submissions }] : [],
@@ -70,6 +82,9 @@ describe("dashboard analytics", () => {
     render(<DashboardAnalytics />);
 
     expect(await screen.findByText("New Submissions")).toBeInTheDocument();
+    expect(screen.getByText("24-hour Follow-up Coverage")).toBeInTheDocument();
+    expect(screen.getByText("Attempted / Connected")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Pending Follow-ups by Age" })).toBeInTheDocument();
     expect(screen.getByText("daily totals · Africa/Lagos · zero-count buckets included")).toBeInTheDocument();
     expect(screen.getByText("Reporting timezone: Africa/Lagos")).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith("/metrics", {
