@@ -23,6 +23,7 @@ const submission = {
 const renderModal = ({
   onToggleFollowed = vi.fn(),
   canConfirmFormalMembership = false,
+  isTeamMember = true,
 } = {}) => render(
   <SubmissionModal
     data={submission}
@@ -30,6 +31,7 @@ const renderModal = ({
     isAdmin={false}
     canUpdateFollowUp
     canConfirmFormalMembership={canConfirmFormalMembership}
+    isTeamMember={isTeamMember}
     onToggleFollowed={onToggleFollowed}
     onDelete={vi.fn()}
   />
@@ -99,6 +101,53 @@ describe('submission follow-up history', () => {
     expect(onToggleFollowed).not.toHaveBeenCalled();
     expect(await screen.findByText('Sent a message.')).toBeInTheDocument();
     expect(screen.getByText('Message left', { selector: 'span' })).toBeInTheDocument();
+  });
+
+  it('requires complete interaction details before a team member marks a guest as followed', async () => {
+    const user = userEvent.setup();
+    const onToggleFollowed = vi.fn().mockResolvedValue({
+      id: 'status-note-1',
+      note: 'Called Amina and invited her.',
+      contactMethod: 'whatsapp',
+      outcome: 'reached',
+      createdAt: '2026-03-03T10:00:00.000Z',
+      author: { id: 'staff-1', fullName: 'Tina Team' },
+    });
+    renderModal({ onToggleFollowed });
+
+    await screen.findByText('No follow-up interactions have been recorded.');
+    const markFollowedButton = screen.getByRole('button', {
+      name: 'Save interaction & Mark as Followed',
+    });
+    await user.click(markFollowedButton);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Enter an interaction note before marking this guest as followed.'
+    );
+    expect(onToggleFollowed).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Note'), 'Called Amina and invited her.');
+    await user.selectOptions(screen.getByLabelText('Contact method'), 'whatsapp');
+    await user.selectOptions(screen.getByLabelText('Outcome'), 'reached');
+    await user.click(markFollowedButton);
+
+    expect(onToggleFollowed).toHaveBeenCalledWith(submission, {
+      note: 'Called Amina and invited her.',
+      contactMethod: 'whatsapp',
+      outcome: 'reached',
+    });
+    expect(await screen.findByText('Called Amina and invited her.')).toBeInTheDocument();
+  });
+
+  it('preserves direct follow-up status updates for non-team roles', async () => {
+    const user = userEvent.setup();
+    const onToggleFollowed = vi.fn().mockResolvedValue(null);
+    renderModal({ onToggleFollowed, isTeamMember: false });
+
+    await screen.findByText('No follow-up interactions have been recorded.');
+    await user.click(screen.getByRole('button', { name: 'Mark as Followed' }));
+
+    expect(onToggleFollowed).toHaveBeenCalledWith(submission);
   });
 
   it('records journey events and only exposes formal membership to authorized roles', async () => {

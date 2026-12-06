@@ -72,14 +72,15 @@ const createFirstTimerSchema = z.object({
   }
 });
 
-const updateFirstTimerSchema = z.object({
-  followUpStatus: z.enum(["pending", "contacted", "integrated", "closed", "followed"]).optional(),
-  assignedTo: z.string().uuid().nullable().optional(),
-}).strict();
 const createFollowUpNoteSchema = z.object({
   note: z.string().trim().min(1, "A follow-up note is required.").max(2000, "Follow-up notes must be 2000 characters or fewer."),
   contactMethod: z.enum(["phone", "whatsapp", "in_person", "email"]),
   outcome: z.enum(["reached", "no_answer", "message_left", "callback_requested", "not_interested", "other"]),
+}).strict();
+const updateFirstTimerSchema = z.object({
+  followUpStatus: z.enum(["pending", "contacted", "integrated", "closed", "followed"]).optional(),
+  followUpInteraction: createFollowUpNoteSchema.optional(),
+  assignedTo: z.string().uuid().nullable().optional(),
 }).strict();
 const engagementEventSchema = z.object({
   eventType: z.enum(["return_visit", "connected_with_team", "formal_member"]),
@@ -531,7 +532,7 @@ export const updateFirstTimer = async (req, res, next) => {
       });
     }
 
-    const { followUpStatus, assignedTo } = validated.data;
+    const { followUpStatus, followUpInteraction, assignedTo } = validated.data;
     if (followUpStatus === undefined && assignedTo === undefined) {
       return res.status(400).json({
         success: false,
@@ -553,6 +554,21 @@ export const updateFirstTimer = async (req, res, next) => {
       });
     }
 
+    const isTeamMember = req.user.role === USER_ROLE.TEAM_MEMBER;
+    const isMarkingFollowed = ["contacted", "followed", "integrated"].includes(followUpStatus);
+    if (isTeamMember && isMarkingFollowed && !followUpInteraction) {
+      return res.status(400).json({
+        success: false,
+        message: "Interaction details are required when marking a submission as followed.",
+      });
+    }
+    if (followUpInteraction && (!isTeamMember || !isMarkingFollowed)) {
+      return res.status(400).json({
+        success: false,
+        message: "Interaction details can only accompany a team member follow-up status update.",
+      });
+    }
+
     if (assignedTo) {
       const { data: assignee, error: assigneeError } = await supabase
         .from("users")
@@ -570,6 +586,38 @@ export const updateFirstTimer = async (req, res, next) => {
           message: "Submissions can only be assigned to active team members.",
         });
       }
+    }
+
+    if (isTeamMember && isMarkingFollowed) {
+      const { data: result, error } = await supabase.rpc(
+        "mark_first_timer_followed_with_interaction",
+        {
+          p_first_timer_id: id,
+          p_user_id: req.user.id,
+          p_follow_up_status: followUpStatus === "followed" ? "contacted" : followUpStatus,
+          p_note: followUpInteraction.note,
+          p_contact_method: followUpInteraction.contactMethod,
+          p_outcome: followUpInteraction.outcome,
+        }
+      );
+
+      if (error) throw error;
+      if (!result) {
+        return res.status(404).json({
+          success: false,
+          message: "First timer record not found.",
+        });
+      }
+      if (!result.submission || !result.interaction) {
+        throw new Error("Follow-up interaction could not be saved.");
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Follow-up interaction recorded and status updated successfully.",
+        data: mapToCamelCase(result.submission),
+        interaction: mapFollowUpNote(result.interaction, req.user),
+      });
     }
 
     const updates = {};

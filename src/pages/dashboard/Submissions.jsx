@@ -54,6 +54,7 @@ const Submissions = () => {
 
   const userRole = user?.role?.toLowerCase();
   const isAdmin = userRole === USER_ROLE.ADMIN;
+  const isTeamMember = userRole === USER_ROLE.TEAM_MEMBER;
   const canViewAllSubmissions = isAdmin || userRole === USER_ROLE.PASTOR;
   const canUpdateFollowUp = [USER_ROLE.ADMIN, USER_ROLE.PASTOR, USER_ROLE.TEAM_MEMBER].includes(userRole);
 
@@ -138,10 +139,9 @@ const Submissions = () => {
     setCurrentPage(1); 
   };
 
-  // Toggle Follow-up Status (Admin only)
-  const handleToggleFollowed = async (submission, e) => {
+  const handleToggleFollowed = async (submission, followUpInteraction, e) => {
     if (e) e.stopPropagation();
-    if (!canUpdateFollowUp) return;
+    if (!canUpdateFollowUp) return null;
 
     const currentStatus = submission.followUpStatus?.toLowerCase();
     const isCurrentlyFollowed = currentStatus === 'contacted' || currentStatus === 'followed' || currentStatus === 'integrated';
@@ -150,8 +150,9 @@ const Submissions = () => {
     setUpdatingId(submission.id);
 
     try {
-      await API.patch(`/first-timers/${submission.id}`, {
+      const response = await API.patch(`/first-timers/${submission.id}`, {
         followUpStatus: newStatus,
+        ...(followUpInteraction ? { followUpInteraction } : {}),
       });
 
       // Optimistic update in UI
@@ -173,9 +174,11 @@ const Submissions = () => {
           ? `Marked "${submission.fullName}" as Followed Up!` 
           : `Marked "${submission.fullName}" as Follow-up Pending.`
       );
+      return response.data?.interaction || null;
     } catch (error) {
       console.error("Status update failed:", error);
       showAlert('error', error.response?.data?.message || "Failed to update follow-up status.");
+      return null;
     } finally {
       setUpdatingId(null);
     }
@@ -523,21 +526,36 @@ const Submissions = () => {
                             
                             {/* Toggle Followed Button */}
                             <button
-                              onClick={(e) => handleToggleFollowed(submission, e)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isTeamMember && !isFollowed) {
+                                  setSelectedSubmission(submission);
+                                  return;
+                                }
+                                handleToggleFollowed(submission, undefined, e);
+                              }}
                               disabled={isUpdating}
                               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border shadow-sm cursor-pointer min-h-[36px] ${
                                 isFollowed
                                   ? 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-300'
                                   : 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 shadow-emerald-500/10'
                               }`}
-                              title={isFollowed ? "Click to set back to Pending" : "Click to mark as Followed"}
+                              title={isFollowed
+                                ? "Click to set back to Pending"
+                                : isTeamMember
+                                  ? "Open interaction details to mark as Followed"
+                                  : "Click to mark as Followed"}
                             >
                               {isUpdating ? (
                                 <FaRotate className="text-xs animate-spin" />
                               ) : (
                                 <FaCheck className="text-xs" />
                               )}
-                              <span>{isFollowed ? 'Followed' : 'Mark Followed'}</span>
+                              <span>{isFollowed
+                                ? 'Followed'
+                                : isTeamMember
+                                  ? 'Record Interaction'
+                                  : 'Mark Followed'}</span>
                             </button>
 
                             {isAdmin && (
@@ -614,6 +632,7 @@ const Submissions = () => {
           isAdmin={isAdmin}
           canUpdateFollowUp={canUpdateFollowUp}
           canConfirmFormalMembership={canViewAllSubmissions}
+          isTeamMember={isTeamMember}
           onToggleFollowed={handleToggleFollowed}
           onDelete={(sub) => setDeleteModalSubmission(sub)}
         />
