@@ -67,7 +67,6 @@ describe('submission follow-up history', () => {
   });
 
   it('records an interaction without changing follow-up status', async () => {
-    const user = userEvent.setup();
     const onToggleFollowed = vi.fn();
     mockGet.mockImplementation(() => Promise.resolve({ data: { data: [] } }));
     mockPost.mockResolvedValue({
@@ -86,10 +85,10 @@ describe('submission follow-up history', () => {
     renderModal({ onToggleFollowed });
 
     await screen.findByText('No follow-up interactions have been recorded.');
-    await user.type(screen.getByLabelText('Note'), 'Sent a message.');
-    await user.selectOptions(screen.getByLabelText('Contact method'), 'whatsapp');
-    await user.selectOptions(screen.getByLabelText('Outcome'), 'message_left');
-    await user.click(screen.getByRole('button', { name: 'Save interaction' }));
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Sent a message.' } });
+    fireEvent.change(screen.getByLabelText('Contact method'), { target: { value: 'whatsapp' } });
+    fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'message_left' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save interaction' }));
 
     expect(mockPost).toHaveBeenCalledWith('/first-timers/guest-1/follow-up-notes', {
       note: 'Sent a message.',

@@ -16,9 +16,6 @@ const DiscoverySourceChart = ({ sources }) => {
         {/* <p id="discovery-source-context" className="mt-1 text-sm text-slate-500">
           {totalSubmissions} submissions by self-reported source. Source association is descriptive, not proof of causation, attendance, or membership.
         </p> */}
-        <p className="mt-1 text-xs text-slate-500">
-          Rates show their numerator and denominator; denominators below 10 are flagged as small samples.
-        </p>
       </div>
 
 <ol className="space-y-4">
@@ -34,9 +31,9 @@ const DiscoverySourceChart = ({ sources }) => {
         className=""
       >
         <div className="space-y-1.5">
-          <div className="break-words font-semibold text-slate-800">
+          <h4 className="break-words font-semibold text-slate-800">
             {source.source}
-          </div>
+          </h4>
 
           <div className="flex items-center gap-x-3">
             <div
@@ -50,7 +47,7 @@ const DiscoverySourceChart = ({ sources }) => {
             </div>
 
             <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-slate-700">
-              <span className="text-[18px]">{source.submissions.toLocaleString()} </span> submissions
+              {source.submissions.toLocaleString()} submissions
             </span>
           </div>
         </div>
