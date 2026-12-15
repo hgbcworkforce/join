@@ -4,6 +4,7 @@ import { getMembershipInterestLabel } from '../../data/membershipInterest';
 import { useAuth } from '../../context/useAuth';
 import { USER_ROLE } from '../../../shared/userRoles.js';
 import SubmissionModal from '../../components/dashboard/SubmissionModal';
+import SubmissionPdfExport from '../../components/dashboard/SubmissionPdfExport';
 import { 
   FaChevronLeft, 
   FaChevronRight, 
@@ -35,6 +36,8 @@ const Submissions = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [followUpFilter, setFollowUpFilter] = useState(""); // "", "contacted", "pending"
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
 
   // Pagination States
@@ -57,6 +60,8 @@ const Submissions = () => {
   const canViewAllSubmissions = isAdmin || userRole === USER_ROLE.PASTOR;
   const canUpdateFollowUp = [USER_ROLE.ADMIN, USER_ROLE.PASTOR, USER_ROLE.TEAM_MEMBER].includes(userRole);
 
+  const filterDateFrom = dateFrom || dateTo;
+  const filterDateTo = dateTo || dateFrom;
   const nPages = Math.ceil(totalRecords / recordsPerPage);
 
   const getStatusBadge = (status) => {
@@ -79,6 +84,8 @@ const Submissions = () => {
           search: searchTerm,
           status: statusFilter,
           followUpStatus: followUpFilter,
+          dateFrom: filterDateFrom,
+          dateTo: filterDateTo,
         }
       });
       
@@ -96,7 +103,7 @@ const Submissions = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, searchTerm, statusFilter, followUpFilter]);
+  }, [currentPage, searchTerm, statusFilter, followUpFilter, filterDateFrom, filterDateTo]);
 
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
@@ -136,6 +143,26 @@ const Submissions = () => {
   const handleSearchChange = (e) => {
     setSearchTerm(e.target.value);
     setCurrentPage(1); 
+  };
+
+  const handleDateFromChange = (e) => {
+    const value = e.target.value;
+    setDateFrom(value);
+    if (dateTo && value > dateTo) setDateTo("");
+    setCurrentPage(1);
+  };
+
+  const handleDateToChange = (e) => {
+    const value = e.target.value;
+    setDateTo(value);
+    if (dateFrom && value < dateFrom) setDateFrom("");
+    setCurrentPage(1);
+  };
+
+  const clearDateRange = () => {
+    setDateFrom("");
+    setDateTo("");
+    setCurrentPage(1);
   };
 
   // Toggle Follow-up Status (Admin only)
@@ -234,6 +261,13 @@ const Submissions = () => {
     try {
       const response = await API.get("/first-timers/export", {
         responseType: "blob",
+        params: {
+          search: searchTerm,
+          status: statusFilter,
+          followUpStatus: followUpFilter,
+          dateFrom: filterDateFrom,
+          dateTo: filterDateTo,
+        },
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement("a");
@@ -242,7 +276,7 @@ const Submissions = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      showAlert('success', "Submissions exported to CSV successfully.");
+      showAlert('success', "Filtered submissions exported to CSV successfully.");
     } catch (error) {
       console.error("CSV Export failed", error);
       showAlert('error', "Failed to export CSV. Please try again.");
@@ -288,14 +322,25 @@ const Submissions = () => {
           </button>
 
           {isAdmin && (
-            <button
-              onClick={handleExportCSV}
-              disabled={isExporting}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-orange-600/20 disabled:opacity-50 cursor-pointer min-h-[42px]"
-            >
-              <FaFileExport className="text-xs" />
-              <span>{isExporting ? "Exporting..." : "Export CSV"}</span>
-            </button>
+            <>
+              <button
+                onClick={handleExportCSV}
+                disabled={isExporting}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-orange-600/20 disabled:opacity-50 cursor-pointer min-h-[42px]"
+              >
+                <FaFileExport className="text-xs" />
+                <span>{isExporting ? "Exporting..." : "Export CSV"}</span>
+              </button>
+              <SubmissionPdfExport
+                search={searchTerm}
+                status={statusFilter}
+                followUpStatus={followUpFilter}
+                dateFrom={filterDateFrom}
+                dateTo={filterDateTo}
+                assignableMembers={assignableMembers}
+                onAlert={showAlert}
+              />
+            </>
           )}
         </div>
       </div>
@@ -340,17 +385,55 @@ const Submissions = () => {
 
       {/* Polished Search & Actions Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
-        <div className="relative w-full md:w-80 group">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <FaMagnifyingGlass className="text-slate-400 group-focus-within:text-orange-600 transition-colors" />
+        <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <div className="relative w-full md:w-80 group">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <FaMagnifyingGlass className="text-slate-400 group-focus-within:text-orange-600 transition-colors" />
+            </div>
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={handleSearchChange}
+              placeholder="Search name, email or phone..."
+              className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-600/20 focus:border-orange-600 transition-all shadow-sm"
+            />
           </div>
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={handleSearchChange}
-            placeholder="Search name, email or phone..."
-            className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-600/20 focus:border-orange-600 transition-all shadow-sm"
-          />
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-500">
+              From
+              <input
+                aria-label="Submission date from"
+                type="date"
+                value={dateFrom}
+                max={dateTo || undefined}
+                onChange={handleDateFromChange}
+                className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-500">
+              To
+              <input
+                aria-label="Submission date to"
+                type="date"
+                value={dateTo}
+                min={dateFrom || undefined}
+                onChange={handleDateToChange}
+                className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm"
+              />
+            </label>
+            {(dateFrom || dateTo) && (
+              <button
+                type="button"
+                onClick={clearDateRange}
+                className="min-h-[42px] rounded-xl px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                Clear dates
+              </button>
+            )}
+          </div>
+          <p className="w-full text-xs text-slate-500 sm:-mt-2">
+            One date filters that day; set both dates for a range. Uses Africa/Lagos time.
+          </p>
         </div>
 
         <div className="flex items-center gap-3 relative self-start md:self-auto">

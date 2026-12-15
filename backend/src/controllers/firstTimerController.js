@@ -11,6 +11,78 @@ const dateOfBirthSchema = z
     const date = new Date(`${value}T00:00:00.000Z`);
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }, "Date of birth must be a valid date.");
+const submissionDateSchema = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Submission dates must use YYYY-MM-DD format.")
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, "Submission dates must be valid calendar dates.");
+const submissionDateFiltersSchema = z.object({
+  dateFrom: submissionDateSchema.optional(),
+  dateTo: submissionDateSchema.optional(),
+});
+const lagosUtcOffsetMs = 60 * 60 * 1000;
+
+const getLagosDayStart = (date) => {
+  const midnightUtc = new Date(`${date}T00:00:00.000Z`);
+  return new Date(midnightUtc.getTime() - lagosUtcOffsetMs).toISOString();
+};
+
+const getNextDate = (date) => {
+  const nextDate = new Date(`${date}T00:00:00.000Z`);
+  nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+  return nextDate.toISOString().slice(0, 10);
+};
+
+const parseSubmissionFilters = (query) => {
+  const parsedDates = submissionDateFiltersSchema.safeParse({
+    dateFrom: query.dateFrom || undefined,
+    dateTo: query.dateTo || undefined,
+  });
+  if (!parsedDates.success) {
+    return { error: parsedDates.error.issues[0].message };
+  }
+
+  const { dateFrom, dateTo } = parsedDates.data;
+  if (dateFrom && dateTo && dateFrom > dateTo) {
+    return { error: "dateFrom must be on or before dateTo." };
+  }
+
+  return {
+    error: null,
+    filters: {
+      search: query.search?.trim() || "",
+      status: query.status?.trim() || "",
+      followUpStatus: query.followUpStatus?.trim() || "",
+      dateFrom,
+      dateTo,
+    },
+  };
+};
+
+const applySubmissionFilters = (query, filters) => {
+  let filteredQuery = query;
+
+  if (filters.search) {
+    filteredQuery = filteredQuery.or(
+      `full_name.ilike.%${filters.search}%,email.ilike.%${filters.search}%,phone_number.ilike.%${filters.search}%`
+    );
+  }
+  if (filters.status) {
+    filteredQuery = filteredQuery.eq("status", filters.status.toLowerCase());
+  }
+  if (filters.followUpStatus) {
+    filteredQuery = filteredQuery.eq("follow_up_status", filters.followUpStatus.toLowerCase());
+  }
+  if (filters.dateFrom) {
+    filteredQuery = filteredQuery.gte("created_at", getLagosDayStart(filters.dateFrom));
+  }
+  if (filters.dateTo) {
+    filteredQuery = filteredQuery.lt("created_at", getLagosDayStart(getNextDate(filters.dateTo)));
+  }
+
+  return filteredQuery;
+};
 
 const createFirstTimerSchema = z.object({
   fullName: z.string().trim().min(1, "Full name is required."),
@@ -219,9 +291,10 @@ export const getFirstTimers = async (req, res, next) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.max(1, Math.min(100, parseInt(req.query.limit) || 10));
-    const search = req.query.search?.trim() || "";
-    const status = req.query.status?.trim() || "";
-    const followUpStatus = req.query.followUpStatus?.trim() || "";
+    const { filters, error: filterError } = parseSubmissionFilters(req.query);
+    if (filterError) {
+      return res.status(400).json({ success: false, message: filterError });
+    }
 
     const from = (page - 1) * limit;
     const to = from + limit - 1;
@@ -234,22 +307,7 @@ export const getFirstTimers = async (req, res, next) => {
       query = query.eq("assigned_to", req.user.id);
     }
 
-    // Apply Search Filter across name, email, phone
-    if (search) {
-      query = query.or(
-        `full_name.ilike.%${search}%,email.ilike.%${search}%,phone_number.ilike.%${search}%`
-      );
-    }
-
-    // Apply Status Filter (student, professional, other)
-    if (status) {
-      query = query.eq("status", status.toLowerCase());
-    }
-
-    // Apply Follow-up Status Filter (pending, contacted, integrated, closed)
-    if (followUpStatus) {
-      query = query.eq("follow_up_status", followUpStatus.toLowerCase());
-    }
+    query = applySubmissionFilters(query, filters);
 
     // Order by latest first and apply pagination range
     query = query.order("created_at", { ascending: false }).range(from, to);
@@ -651,10 +709,18 @@ export const deleteFirstTimer = async (req, res, next) => {
  */
 export const exportCSV = async (req, res, next) => {
   try {
-    const { data, error } = await supabase
+    const { filters, error: filterError } = parseSubmissionFilters(req.query);
+    if (filterError) {
+      return res.status(400).json({ success: false, message: filterError });
+    }
+
+    let query = supabase
       .from("first_timers")
       .select("*")
       .order("created_at", { ascending: false });
+    query = applySubmissionFilters(query, filters);
+
+    const { data, error } = await query;
 
     if (error) {
       throw error;
