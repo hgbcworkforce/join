@@ -51,6 +51,7 @@ const matches = (row, filters) => filters.every(({ field, operator, value }) => 
   if (operator === "eq") return row[field] === value;
   if (operator === "neq") return row[field] !== value;
   if (operator === "gte") return row[field] >= value;
+  if (operator === "lt") return row[field] < value;
   return true;
 });
 
@@ -123,6 +124,10 @@ const makeQuery = (table) => {
     },
     gte(field, value) {
       filters.push({ field, operator: "gte", value });
+      return this;
+    },
+    lt(field, value) {
+      filters.push({ field, operator: "lt", value });
       return this;
     },
     or() {
@@ -597,6 +602,43 @@ test("team members are limited to assigned submissions and follow-up status chan
       submission.follow_up_status = originalStatus;
       store.follow_up_notes.splice(0, store.follow_up_notes.length, ...originalNotes);
     }
+  });
+});
+
+test("submission date filters use inclusive Africa/Lagos calendar days", async (t) => {
+  await t.test("the selected day filters the table and CSV export", async () => {
+    const listResponse = await request(
+      "/first-timers?dateFrom=2026-01-03&dateTo=2026-01-03",
+      { id: adminId }
+    );
+    const listPayload = await listResponse.json();
+
+    assert.equal(listResponse.status, 200);
+    assert.deepEqual(listPayload.data.map(({ id }) => id), [assignedSubmissionId]);
+    assert.equal(listPayload.pagination.total, 1);
+
+    const csvResponse = await request(
+      "/first-timers/export?dateFrom=2026-01-03&dateTo=2026-01-03",
+      { id: adminId }
+    );
+    const csv = await csvResponse.text();
+    assert.equal(csvResponse.status, 200);
+    assert.match(csv, /Assigned Guest/);
+    assert.doesNotMatch(csv, /Other Guest/);
+  });
+
+  await t.test("invalid or reversed date ranges are rejected", async () => {
+    const invalidDate = await request(
+      "/first-timers?dateFrom=2026-02-30",
+      { id: adminId }
+    );
+    const reversedRange = await request(
+      "/first-timers?dateFrom=2026-01-04&dateTo=2026-01-03",
+      { id: adminId }
+    );
+
+    assert.equal(invalidDate.status, 400);
+    assert.equal(reversedRange.status, 400);
   });
 });
 
