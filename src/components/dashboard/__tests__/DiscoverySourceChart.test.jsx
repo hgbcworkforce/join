@@ -50,27 +50,27 @@ const sources = [
 ];
 
 describe("discovery source chart", () => {
-  it("ranks canonical sources and shows rates with denominators and small-sample context", () => {
+  it("ranks sources and shows only labels, submission counts, and proportional bars", () => {
     render(<DiscoverySourceChart sources={sources} />);
 
     const region = screen.getByRole("region", { name: "Discovery Source Performance" });
     const rows = within(region).getAllByRole("listitem");
     expect(within(rows[0]).getByRole("heading", { name: "Social Media" })).toBeInTheDocument();
     expect(within(rows[1]).getByRole("heading", { name: "Friend" })).toBeInTheDocument();
-    expect(within(rows[1]).getAllByText("1 / 1 (100%)")).toHaveLength(2);
-    expect(within(rows[1]).getByText("2 not yet due")).toBeInTheDocument();
-    expect(within(rows[1]).getAllByText("Small sample")).toHaveLength(2);
-    expect(within(rows[0]).getAllByText("Small sample")).toHaveLength(1);
-    expect(within(rows[0]).getByText("5 / 8 (62.5%)")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("4 / 10 (40%)")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("12 submissions")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("3 submissions")).toBeInTheDocument();
+    expect(rows[0].querySelector('[aria-hidden="true"] > div').style.width).toBe("100%");
+    expect(rows[1].querySelector('[aria-hidden="true"] > div').style.width).toBe("25%");
+    expect(within(region).queryByText("24-hour coverage")).not.toBeInTheDocument();
+    expect(within(region).queryByText("Connected outcomes")).not.toBeInTheDocument();
+    expect(within(region).queryByText("Small sample")).not.toBeInTheDocument();
   });
 
-  it("keeps zero-count categories visible without inventing rates", () => {
+  it("keeps zero-count categories visible with an empty bar", () => {
     render(<DiscoverySourceChart sources={sources} />);
 
     const row = screen.getByRole("heading", { name: "Not specified" }).closest("li");
     expect(row).toHaveTextContent("0 submissions");
-    expect(within(row).getByText("No eligible submissions")).toBeInTheDocument();
-    expect(within(row).getByText("No recorded attempts")).toBeInTheDocument();
+    expect(row.querySelector('[aria-hidden="true"] > div').style.width).toBe("0%");
   });
 });

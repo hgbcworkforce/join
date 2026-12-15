@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import MembershipInterestChart from "../MembershipInterestChart";
 
 describe("membership interest chart", () => {
-  it("shows all four states as counts and percentages of all selected submissions", () => {
+  it("shows each response count permanently on its pie slice", () => {
     render(
       <MembershipInterestChart
         responses={[
@@ -17,26 +17,45 @@ describe("membership interest chart", () => {
     );
 
     const region = screen.getByRole("region", { name: "Membership Interest Responses" });
-    const rows = within(region).getAllByRole("listitem");
-    expect(rows).toHaveLength(4);
-    expect(within(rows[0]).getByText("Yes, please contact me")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("1 submission (20.0%)")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("I'd like more information first")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("2 submissions (40.0%)")).toBeInTheDocument();
-    expect(within(rows[2]).getByText("Not at this time")).toBeInTheDocument();
-    expect(within(rows[2]).getByText("1 submission (20.0%)")).toBeInTheDocument();
-    expect(within(rows[3]).getByText("No response")).toBeInTheDocument();
-    expect(within(rows[3]).getByText("1 submission (20.0%)")).toBeInTheDocument();
+    const pie = within(region).getByRole("group", { name: "Membership interest responses pie chart" });
+    const legend = within(region).getByRole("list", { name: "Membership interest response legend" });
+
+    expect(pie).toHaveAccessibleDescription(/Yes, please contact me: 1 submission, 20\.0%/);
+    expect(region.querySelectorAll("path[d]")).toHaveLength(4);
+    const labels = [...region.querySelectorAll("svg text")];
+    expect(labels.map(({ textContent }) => textContent)).toEqual(["1", "2", "1", "1"]);
+    expect(Number.parseFloat(labels[0].getAttribute("x"))).toBeGreaterThan(90);
+    expect(Number.parseFloat(labels[0].getAttribute("y"))).toBeLessThan(90);
+    expect(legend).toHaveTextContent("Yes, please contact me");
+    expect(pie.parentElement.parentElement.nextElementSibling).toBe(legend);
     expect(screen.getByText(/not confirmed membership/)).toBeInTheDocument();
-    expect(screen.getByText(/does not imply consent to broader communications/)).toBeInTheDocument();
   });
 
-  it("keeps all categories visible and omits percentages for an empty period", () => {
+  it("shows an empty pie without separate values when there are no submissions", () => {
     render(<MembershipInterestChart responses={[]} totalSubmissions={0} />);
 
     const region = screen.getByRole("region", { name: "Membership Interest Responses" });
-    expect(within(region).getAllByRole("listitem")).toHaveLength(4);
-    expect(within(region).getAllByText("0 submissions (—)")).toHaveLength(4);
+    expect(within(region).getByRole("group", { name: "Membership interest responses pie chart" }))
+      .toHaveAccessibleDescription("No submissions in this period.");
+    expect(region.querySelectorAll("path[d]")).toHaveLength(0);
+    expect(region.querySelectorAll("svg text")).toHaveLength(0);
+    expect(region.querySelector('circle[fill="#e2e8f0"]')).toBeInTheDocument();
+    expect(within(region).getByRole("list", { name: "Membership interest response legend" }))
+      .toHaveTextContent("No response");
     expect(screen.getByText("No submissions in this period; percentages are unavailable.")).toBeInTheDocument();
+  });
+
+  it("renders a complete pie when all submissions share one response", () => {
+    render(
+      <MembershipInterestChart
+        responses={[{ response: "interested", count: 3 }]}
+        totalSubmissions={3}
+      />
+    );
+
+    const region = screen.getByRole("region", { name: "Membership Interest Responses" });
+    expect(region.querySelector('circle[fill="#4f46e5"]')).toBeInTheDocument();
+    expect(region.querySelectorAll("path[d]")).toHaveLength(0);
+    expect(region.querySelector("svg text")).toHaveTextContent("3");
   });
 });

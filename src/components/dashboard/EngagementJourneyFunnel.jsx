@@ -1,3 +1,5 @@
+const cohortColors = ["bg-teal-600", "bg-indigo-600", "bg-violet-600", "bg-sky-600"];
+
 const formatCohort = (cohortStartDate) => new Intl.DateTimeFormat("en", {
   month: "long",
   year: "numeric",
@@ -24,56 +26,78 @@ const EngagementJourneyFunnel = ({ journey }) => (
         No submissions were recorded during this period.
       </p>
     ) : (
-      <div className="space-y-5">
-        {journey.cohorts.map((cohort) => (
-          <section
-            key={cohort.cohortStartDate}
-            aria-labelledby={`engagement-cohort-${cohort.cohortStartDate}`}
-            className="rounded-xl border border-slate-200 p-4"
-          >
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h4
-                id={`engagement-cohort-${cohort.cohortStartDate}`}
-                className="font-semibold text-slate-800"
-              >
+      <>
+        <ul aria-label="Monthly cohorts" className="mb-5 flex flex-wrap gap-3">
+          {journey.cohorts.map((cohort, index) => (
+            <li
+              key={cohort.cohortStartDate}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+            >
+              <span aria-hidden="true" className={`h-3 w-3 rounded-sm ${cohortColors[index % cohortColors.length]}`} />
+              <span className="font-semibold text-slate-800">
                 {formatCohort(cohort.cohortStartDate)}
-              </h4>
-              <span className="text-sm text-slate-600">
-                {cohort.submissions} submissions / {cohort.complete
-                  ? "90-day window complete"
-                  : "Incomplete cohort"}
               </span>
-            </div>
+              <span className="text-slate-600">{cohort.submissions} submissions</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                  cohort.complete
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-amber-50 text-amber-800"
+                }`}
+              >
+                {cohort.complete ? "90-day window complete" : "Incomplete cohort"}
+              </span>
+            </li>
+          ))}
+        </ul>
 
-            {!cohort.complete && (
-              <p className="mb-4 text-xs text-amber-800">
-                Counts are observed so far; percentages are withheld until every submission has a full 90-day window.
-              </p>
-            )}
+        {journey.cohorts.some((cohort) => !cohort.complete) && (
+          <p className="mb-4 text-xs text-amber-800">
+            Counts are observed so far; percentages are withheld until every submission has a full 90-day window.
+          </p>
+        )}
 
-            <ol className="space-y-4">
-              {cohort.stages.map((stage) => (
-                <li key={stage.stage}>
-                  <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <span className="font-medium text-slate-700">{stage.label}</span>
-                    <span className="text-sm font-semibold tabular-nums text-slate-700">
-                      {cohort.complete
-                        ? `${stage.reached} / ${stage.denominator} (${stage.percent}%)`
-                        : `${stage.reached} observed`}
-                    </span>
-                  </div>
-                  <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-teal-600"
-                      style={{ width: `${stage.percent ?? 0}%` }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ))}
-      </div>
+        <ol className="space-y-5">
+          {journey.cohorts[0].stages.map((stage, stageIndex) => (
+            <li key={stage.stage}>
+              <h4 className="mb-2 font-semibold text-slate-700">{stage.label}</h4>
+              <ul
+                className="grid gap-3"
+                style={{ gridTemplateColumns: `repeat(${journey.cohorts.length}, minmax(0, 1fr))` }}
+              >
+                {journey.cohorts.map((cohort, cohortIndex) => {
+                  const cohortStage = cohort.stages[stageIndex];
+                  const percentage = cohort.complete
+                    ? cohortStage.percent
+                    : (cohortStage.reached / cohort.submissions) * 100;
+
+                  return (
+                    <li
+                      key={cohort.cohortStartDate}
+                      className="min-w-0"
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="h-2.5 overflow-hidden rounded-full bg-slate-100"
+                      >
+                        <div
+                          className={`h-full rounded-full ${cohortColors[cohortIndex % cohortColors.length]}`}
+                          style={{ width: `${percentage ?? 0}%` }}
+                        />
+                      </div>
+                      <span className="mt-1 block truncate text-right text-xs font-medium tabular-nums text-slate-600">
+                        {cohort.complete
+                          ? `${cohortStage.reached} / ${cohortStage.denominator} (${cohortStage.percent}%)`
+                          : `${cohortStage.reached} observed`}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </>
     )}
   </section>
 );

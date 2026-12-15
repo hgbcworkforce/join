@@ -1,5 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardAnalytics from "../DashboardAnalytics";
 
@@ -125,11 +124,12 @@ describe("dashboard analytics", () => {
     expect(screen.getByRole("region", { name: "Pending Follow-ups by Age" })).toBeInTheDocument();
     expect(screen.getByText("daily totals · Africa/Lagos · zero-count buckets included")).toBeInTheDocument();
     expect(screen.getByText("Reporting timezone: Africa/Lagos")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Discovery Source Performance" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Membership Interest Responses" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Guest Engagement Journey" })).toBeInTheDocument();
+    const discoverySourceChart = screen.getByRole("region", { name: "Discovery Source Performance" });
+    const membershipInterestChart = screen.getByRole("region", { name: "Membership Interest Responses" });
+    expect(discoverySourceChart.parentElement).toHaveClass("grid-cols-1", "lg:grid-cols-2");
+    expect(discoverySourceChart.parentElement).toBe(membershipInterestChart.parentElement);
+    expect(screen.queryByRole("region", { name: "Guest Engagement Journey" })).not.toBeInTheDocument();
     expect(screen.getByText("Percentages use all 2 selected-period submissions, including No response.")).toBeInTheDocument();
-    expect(screen.getByText(/Source association is descriptive, not proof of causation, attendance, or membership/)).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith("/metrics", {
       params: {
         startDate: expect.any(String),
@@ -139,18 +139,15 @@ describe("dashboard analytics", () => {
   });
 
   it("applies one shared date range to the analytics request", async () => {
-    const user = userEvent.setup();
     mockGet.mockImplementation((_path, { params }) => (
       Promise.resolve({ data: { data: makeAnalytics(2, params) } })
     ));
     render(<DashboardAnalytics />);
 
     await screen.findByText("New Submissions");
-    await user.clear(screen.getByLabelText("Start date"));
-    await user.type(screen.getByLabelText("Start date"), "2026-03-01");
-    await user.clear(screen.getByLabelText("End date"));
-    await user.type(screen.getByLabelText("End date"), "2026-03-31");
-    await user.click(screen.getByRole("button", { name: "Apply range" }));
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-03-01" } });
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-03-31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply range" }));
 
     await waitFor(() => {
       expect(mockGet).toHaveBeenLastCalledWith("/metrics", {
