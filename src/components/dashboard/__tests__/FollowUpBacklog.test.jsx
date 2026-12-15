@@ -18,6 +18,15 @@ describe("follow-up backlog", () => {
     for (const { label } of ageBands) {
       expect(within(backlog).getByText(label)).toBeInTheDocument();
     }
+    const bars = within(backlog).getAllByRole("listitem").map((row) =>
+      row.querySelector('[aria-hidden="true"] > div')
+    );
+    expect(bars.map((bar) => bar.className)).toEqual([
+      "h-full rounded-full bg-green-600",
+      "h-full rounded-full bg-amber-500",
+      "h-full rounded-full bg-orange-500",
+      "h-full rounded-full bg-red-600",
+    ]);
     expect(within(backlog).queryByText("No submissions in this period are currently pending.")).not.toBeInTheDocument();
   });
 

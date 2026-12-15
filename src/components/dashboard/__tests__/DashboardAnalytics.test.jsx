@@ -125,11 +125,12 @@ describe("dashboard analytics", () => {
     expect(screen.getByRole("region", { name: "Pending Follow-ups by Age" })).toBeInTheDocument();
     expect(screen.getByText("daily totals · Africa/Lagos · zero-count buckets included")).toBeInTheDocument();
     expect(screen.getByText("Reporting timezone: Africa/Lagos")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Discovery Source Performance" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Membership Interest Responses" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Guest Engagement Journey" })).toBeInTheDocument();
+    const discoverySourceChart = screen.getByRole("region", { name: "Discovery Source Performance" });
+    const membershipInterestChart = screen.getByRole("region", { name: "Membership Interest Responses" });
+    expect(discoverySourceChart.parentElement).toHaveClass("grid-cols-1", "lg:grid-cols-2");
+    expect(discoverySourceChart.parentElement).toBe(membershipInterestChart.parentElement);
+    expect(screen.queryByRole("region", { name: "Guest Engagement Journey" })).not.toBeInTheDocument();
     expect(screen.getByText("Percentages use all 2 selected-period submissions, including No response.")).toBeInTheDocument();
-    expect(screen.getByText(/Source association is descriptive, not proof of causation, attendance, or membership/)).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith("/metrics", {
       params: {
         startDate: expect.any(String),

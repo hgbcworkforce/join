@@ -1,3 +1,10 @@
+const ageBandColors = {
+  under_1_day: "bg-green-600",
+  "1_3_days": "bg-amber-500",
+  "4_7_days": "bg-orange-500",
+  over_7_days: "bg-red-600",
+};
+
 const FollowUpBacklog = ({ ageBands, pendingCount }) => {
   const maximumCount = Math.max(...ageBands.map(({ count }) => count), 1);
 
@@ -24,7 +31,7 @@ const FollowUpBacklog = ({ ageBands, pendingCount }) => {
             </div>
             <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full rounded-full bg-amber-500"
+                className={`h-full rounded-full ${ageBandColors[band]}`}
                 style={{ width: `${(count / maximumCount) * 100}%` }}
               />
             </div>

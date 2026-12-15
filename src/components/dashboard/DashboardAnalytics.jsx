@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import API from "../../api/axios";
 import DiscoverySourceChart from "./DiscoverySourceChart";
-import EngagementJourneyFunnel from "./EngagementJourneyFunnel";
 import MembershipInterestChart from "./MembershipInterestChart";
 import MetricsCards from "./MetricsCards";
 import FollowUpBacklog from "./FollowUpBacklog";
@@ -442,12 +441,13 @@ const DashboardAnalytics = () => {
         <div className="space-y-3">
           <MetricsCards analytics={analytics} />
           <SubmissionTrendChart trend={analytics.submissionTrend} />
-          <DiscoverySourceChart sources={analytics.current.discoverySourcePerformance} />
-          <MembershipInterestChart
-            responses={analytics.current.membershipInterest}
-            totalSubmissions={analytics.current.submissions}
-          />
-          <EngagementJourneyFunnel journey={analytics.engagementJourney} />
+          <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
+            <DiscoverySourceChart sources={analytics.current.discoverySourcePerformance} />
+            <MembershipInterestChart
+              responses={analytics.current.membershipInterest}
+              totalSubmissions={analytics.current.submissions}
+            />
+          </div>
           <FollowUpBacklog
             ageBands={analytics.current.pendingAgeBands}
             pendingCount={analytics.current.pendingFollowUps}

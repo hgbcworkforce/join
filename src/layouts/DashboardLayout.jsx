@@ -15,7 +15,7 @@ const DashboardLayout = () => {
   }, [location.pathname]);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-100">
+    <div className="fixed inset-0 flex overflow-hidden bg-slate-100">
       {/* Sidebar with Mobile Drawer support */}
       <Sidebar 
         isExpanded={isExpanded} 
@@ -37,7 +37,7 @@ const DashboardLayout = () => {
         />
 
         {/* Main Page Content */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-8">
+        <main className="min-h-0 flex-1 overscroll-y-contain overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-8">
           <Outlet />
         </main>
 
