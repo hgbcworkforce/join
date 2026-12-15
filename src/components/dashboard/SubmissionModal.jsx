@@ -55,6 +55,7 @@ const SubmissionModal = ({
     data,
     onClose,
     isAdmin,
+    isTeamMember,
     canUpdateFollowUp,
     canConfirmFormalMembership,
     onToggleFollowed,
@@ -158,9 +159,32 @@ const SubmissionModal = ({
 
     const handleStatusClick = async () => {
         if (!onToggleFollowed || updatingStatus) return;
+        const requiresInteraction = isTeamMember && !isFollowed;
+        if (requiresInteraction && !noteText.trim()) {
+            setNotesError('Enter an interaction note before marking this guest as followed.');
+            return;
+        }
+
         setUpdatingStatus(true);
-        await onToggleFollowed(data);
-        setUpdatingStatus(false);
+        setNotesError("");
+        try {
+            const interaction = requiresInteraction
+                ? await onToggleFollowed(data, {
+                    note: noteText.trim(),
+                    contactMethod,
+                    outcome,
+                })
+                : await onToggleFollowed(data);
+
+            if (requiresInteraction && interaction) {
+                setFollowUpNotes((previous) => [...previous, interaction].sort(
+                    (left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)
+                ));
+                setNoteText("");
+            }
+        } finally {
+            setUpdatingStatus(false);
+        }
     };
 
     const handleNoteSubmit = async (event) => {
@@ -585,7 +609,11 @@ const SubmissionModal = ({
                                 }`}
                             >
                                 <FaCircleCheck className="text-sm" />
-                                <span>{isFollowed ? 'Mark as Pending' : 'Mark as Followed'}</span>
+                                <span>{isFollowed
+                                    ? 'Mark as Pending'
+                                    : isTeamMember
+                                        ? 'Save interaction & Mark as Followed'
+                                        : 'Mark as Followed'}</span>
                             </button>
 
                             {isAdmin && (

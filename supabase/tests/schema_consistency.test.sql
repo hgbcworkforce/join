@@ -2,7 +2,7 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 
-SELECT plan(95);
+SELECT plan(104);
 
 SELECT ok(to_regclass('public.users') IS NOT NULL, 'users table exists');
 SELECT ok(to_regclass('public.first_timers') IS NOT NULL, 'first_timers table exists');
@@ -144,6 +144,10 @@ SELECT ok(
     'engagement journey aggregation function exists'
 );
 SELECT ok(
+    to_regprocedure('public.mark_first_timer_followed_with_interaction(uuid, uuid, text, text, text, text)') IS NOT NULL,
+    'atomic followed-status and interaction function exists'
+);
+SELECT ok(
     has_function_privilege('service_role', 'public.get_dashboard_analytics(date, date)', 'EXECUTE'),
     'service_role can execute dashboard analytics'
 );
@@ -164,6 +168,14 @@ SELECT ok(
 SELECT ok(
     has_function_privilege('service_role', 'public.get_dashboard_engagement_journey(date, date)', 'EXECUTE'),
     'service_role can execute engagement journey analytics'
+);
+SELECT ok(
+    has_function_privilege(
+        'service_role',
+        'public.mark_first_timer_followed_with_interaction(uuid, uuid, text, text, text, text)',
+        'EXECUTE'
+    ),
+    'service_role can execute the followed-status and interaction function'
 );
 SELECT ok(
     NOT has_function_privilege('anon', 'public.get_dashboard_analytics(date, date)', 'EXECUTE')
@@ -193,6 +205,19 @@ SELECT ok(
     NOT has_function_privilege('anon', 'public.get_dashboard_engagement_journey(date, date)', 'EXECUTE')
       AND NOT has_function_privilege('authenticated', 'public.get_dashboard_engagement_journey(date, date)', 'EXECUTE'),
     'client roles cannot execute engagement journey analytics directly'
+);
+SELECT ok(
+    NOT has_function_privilege(
+        'anon',
+        'public.mark_first_timer_followed_with_interaction(uuid, uuid, text, text, text, text)',
+        'EXECUTE'
+    )
+      AND NOT has_function_privilege(
+          'authenticated',
+          'public.mark_first_timer_followed_with_interaction(uuid, uuid, text, text, text, text)',
+          'EXECUTE'
+      ),
+    'client roles cannot execute the followed-status and interaction function directly'
 );
 
 INSERT INTO public.users (id, full_name, email, password_hash, role)
@@ -1061,6 +1086,96 @@ SELECT ok(
           AND confdeltype = 'c'
     ),
     'follow-up notes are deleted with expired submissions'
+);
+
+INSERT INTO public.users (id, full_name, email, password_hash, role, is_active)
+VALUES (
+    '00000000-0000-4000-8000-000000000099',
+    'Follow-up Team Test User',
+    'follow-up-team-test@example.org',
+    'test-hash',
+    'team_member',
+    TRUE
+);
+UPDATE public.first_timers
+SET assigned_to = '00000000-0000-4000-8000-000000000099'
+WHERE id = '00000000-0000-4000-8000-000000000081';
+
+SELECT throws_ok(
+    $$
+        SELECT public.mark_first_timer_followed_with_interaction(
+            '00000000-0000-4000-8000-000000000081',
+            '00000000-0000-4000-8000-000000000099',
+            'contacted',
+            'Attempted call.',
+            'invalid_method',
+            'reached'
+        )
+    $$,
+    'P0001',
+    'A valid contact method is required.',
+    'atomic followed update rejects incomplete interaction details'
+);
+SELECT ok(
+    (
+        SELECT follow_up_status = 'pending'
+            AND NOT EXISTS (
+                SELECT 1
+                FROM public.follow_up_notes
+                WHERE first_timer_id = '00000000-0000-4000-8000-000000000081'
+                  AND user_id = '00000000-0000-4000-8000-000000000099'
+            )
+        FROM public.first_timers
+        WHERE id = '00000000-0000-4000-8000-000000000081'
+    ),
+    'invalid interaction details leave status and history unchanged'
+);
+CREATE TEMP TABLE dashboard_followed_with_interaction_test_result AS
+SELECT public.mark_first_timer_followed_with_interaction(
+    '00000000-0000-4000-8000-000000000081',
+    '00000000-0000-4000-8000-000000000099',
+    'contacted',
+    'Called and invited the guest.',
+    'phone',
+    'reached'
+) AS result;
+SELECT is(
+    (SELECT result #>> '{submission,follow_up_status}' FROM dashboard_followed_with_interaction_test_result),
+    'contacted',
+    'valid interaction details update the team member submission status'
+);
+SELECT ok(
+    (
+        SELECT result #>> '{interaction,note}' = 'Called and invited the guest.'
+            AND result #>> '{interaction,contact_method}' = 'phone'
+            AND result #>> '{interaction,outcome}' = 'reached'
+            AND result #>> '{interaction,user_id}' = '00000000-0000-4000-8000-000000000099'
+        FROM dashboard_followed_with_interaction_test_result
+    ),
+    'status update returns the interaction details recorded atomically'
+);
+CREATE TEMP TABLE dashboard_followed_unassigned_test_result AS
+SELECT public.mark_first_timer_followed_with_interaction(
+    '00000000-0000-4000-8000-000000000082',
+    '00000000-0000-4000-8000-000000000099',
+    'contacted',
+    'Attempted call.',
+    'phone',
+    'no_answer'
+) AS result;
+SELECT ok(
+    (SELECT result IS NULL FROM dashboard_followed_unassigned_test_result),
+    'team members cannot mark an unassigned submission as followed'
+);
+SELECT is(
+    (
+        SELECT COUNT(*)
+        FROM public.follow_up_notes
+        WHERE first_timer_id = '00000000-0000-4000-8000-000000000082'
+          AND user_id = '00000000-0000-4000-8000-000000000099'
+    ),
+    0::BIGINT,
+    'unassigned status attempts do not create an interaction'
 );
 
 SELECT * FROM finish();
