@@ -506,6 +506,7 @@ SELECT
             FROM public.first_timers AS first_timers
             WHERE (first_timers.created_at AT TIME ZONE 'Africa/Lagos')::DATE = candidate::DATE
         )
+          AND candidate::DATE NOT BETWEEN DATE '2026-03-01' AND DATE '2026-05-31'
         ORDER BY candidate
         LIMIT 1
     ) AS mature_date,
@@ -521,6 +522,7 @@ SELECT
             FROM public.first_timers AS first_timers
             WHERE (first_timers.created_at AT TIME ZONE 'Africa/Lagos')::DATE = candidate::DATE
         )
+          AND candidate::DATE NOT BETWEEN DATE '2026-03-01' AND DATE '2026-05-31'
         ORDER BY candidate
         LIMIT 1
     ) AS incomplete_date;
